@@ -11,6 +11,13 @@ export const REVIEW_STAGES: LoadingStage[] = [
   { at: 75, title: 'Still working', text: 'A first review of a spec on a boss is the slow one. Everything it fetches is cached, so the next review of this spec takes a few seconds.' },
 ];
 
+// The sim check (app/sim-check): the Raidbots report, then one table request per player.
+export const SIM_CHECK_STAGES: LoadingStage[] = [
+  { at: 0, title: 'Reading the sim', text: 'Downloading your Raidbots report: DPS, every action the sim pressed and the damage each one did.' },
+  { at: 3, title: 'Reading the log', text: 'Pulling your casts, damage by ability and buffs for this pull from Warcraft Logs.' },
+  { at: 20, title: 'Still working', text: 'A big Raidbots report can take a while to download the first time. The summary is cached, so the next check is quick.' },
+];
+
 // A boss or dungeon build (BossContent): rankings, then each top player's talents,
 // then their gear.
 export const BUILD_STAGES: LoadingStage[] = [
