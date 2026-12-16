@@ -82,12 +82,12 @@ Adding a spec means adding an entry to `SPECS` and vendoring its `.simc`.
 
 Same approach as HotsBB Talents: `scripts/check-lua.js` syntax-checks the Lua, and a
 `fengari` harness with a stubbed WoW API (kept in the Claude scratchpad, not the repo)
-loads all three files and drives 47 checks through `HotsBBRotation._internal` — openers,
-cleave sequencing, Withering Fire, Nature's Ally, off-spec, slash commands.
+loads all three files and drives 63 checks through `HotsBBRotation._internal` — openers,
+cleave sequencing, Withering Fire, Nature's Ally, off-spec, slash commands, dragging and locking the icon.
 
 To verify in a real client: `isActive` / `isOnGCD` behave as documented in combat, the
-nameplate count works inside instances, `GetSpellBaseCooldown` matches the real Bestial
-Wrath and Wild Thrash cooldowns, and Wailing Arrow reports as spell 392060.
+nameplate count works inside instances, the Bestial
+Wrath (90s) and Wild Thrash (8s) cooldowns match your talents, and Wailing Arrow reports as spell 392060.
 
 ## Releasing
 

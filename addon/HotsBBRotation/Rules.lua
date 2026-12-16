@@ -15,7 +15,7 @@ HotsBBRotationRules = {
       black_arrow = { 466930 },
       wailing_arrow = { 392060 },
     },
-    cooldownModel = { bestial_wrath = "fixed", wild_thrash = "hasted" },
+    cooldownModel = { bestial_wrath = { model = "fixed", base = 90 }, wild_thrash = { model = "hasted", base = 8 } },
     buffs = {
       bestial_wrath = { gain = { "bestial_wrath" }, duration = 15 },
       beast_cleave = { gain = { "wild_thrash" }, duration = 10, talent = 115939, otherSources = 466930 },

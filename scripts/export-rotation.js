@@ -60,7 +60,9 @@ const SPECS = [
     // sc_hunter.cpp), so time since my own cast pins down what is left. 'fixed': exactly
     // base minus elapsed. 'hasted': the base may shrink with haste the addon cannot read
     // in combat, so what is left is a range, not a point.
-    cooldownModel: { bestial_wrath: 'fixed', wild_thrash: 'hasted' },
+    // `base` is the spell's cooldown in seconds from sc_spell_data.inc, used when the client
+    // will not report one.
+    cooldownModel: { bestial_wrath: { model: 'fixed', base: 90 }, wild_thrash: { model: 'hasted', base: 8 } },
     // Buffs whose state follows from the player's own casts. `talent` gates the gain;
     // `otherSources` names a talent that can also apply the buff without a cast we see
     // (Black Arrow's Umbral Reach applies Beast Cleave), making "down" unknowable.
@@ -253,7 +255,7 @@ function emit(compiled) {
     out.push('    spells = {');
     for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
     out.push('    },');
-    out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
+    out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
     out.push('    buffs = {');
     for (const [k, b] of Object.entries(spec.buffs)) {
       const f = [`gain = { ${b.gain.map(luaStr).join(', ')} }`, `duration = ${b.duration}`];

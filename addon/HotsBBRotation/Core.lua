@@ -107,6 +107,7 @@ end
 
 local function HasTalent(spellID)
   if talents[spellID] then return true end
+  if C_SpellBook and C_SpellBook.IsSpellKnown and plain(C_SpellBook.IsSpellKnown(spellID)) then return true end
   return IsPlayerSpell and IsPlayerSpell(spellID) or false
 end
 
@@ -119,8 +120,11 @@ local function SnapshotSpells()
     local duration = charges and plain(charges.cooldownDuration)
     snap.maxCharges = charges and plain(charges.maxCharges) or 1
     if not duration or duration <= 0 then
-      local base = GetSpellBaseCooldown and GetSpellBaseCooldown(id)
-      duration = base and base > 0 and base / 1000 or nil
+      -- GetSpellBaseCooldown is an old global the client may drop; the rules carry the
+      -- base cooldown from simc's spell data for the spells whose timing matters.
+      local base = GetSpellBaseCooldown and plain(GetSpellBaseCooldown(id))
+      local model = rules.cooldownModel[token]
+      duration = base and base > 0 and base / 1000 or (model and model.base) or nil
     end
     snap.duration = duration
     snapshot[token] = snap
@@ -130,8 +134,12 @@ local function SnapshotSpells()
 end
 
 local function LoadSpec()
-  local specIndex = GetSpecialization and GetSpecialization()
-  local specID = specIndex and GetSpecializationInfo(specIndex)
+  -- The bare globals are deprecated wrappers that are not always loaded.
+  local spec = C_SpecializationInfo or {}
+  local getIndex = spec.GetSpecialization or GetSpecialization
+  local getInfo = spec.GetSpecializationInfo or GetSpecializationInfo
+  local specIndex = getIndex and getIndex()
+  local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart)
   BuildSpellMaps()
@@ -191,9 +199,10 @@ local function CountEnemies()
   if type(db.enemies) == "number" then return db.enemies end
   local n = 0
   local ok = pcall(function()
-    for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
-      local unit = plain(plate.namePlateUnitToken)
-      if unit and plain(UnitCanAttack("player", unit)) and plain(UnitAffectingCombat(unit))
+    -- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
+    for i = 1, 40 do
+      local unit = "nameplate" .. i
+      if plain(UnitExists(unit)) and plain(UnitCanAttack("player", unit)) and plain(UnitAffectingCombat(unit))
         and not plain(UnitIsDead(unit)) then
         n = n + 1
       end
@@ -233,7 +242,7 @@ local function BuildEnv(blizzardToken)
       maxCharges = maxCharges or snap.maxCharges or 1,
       duration = snap.duration,
       sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
-      model = rules.cooldownModel[token],
+      model = rules.cooldownModel[token] and rules.cooldownModel[token].model,
     }
   end
 
