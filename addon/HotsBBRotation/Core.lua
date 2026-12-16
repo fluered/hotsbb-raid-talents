@@ -1,0 +1,533 @@
+-- HotsBB Rotation — next-cast icon for Beast Mastery, driven by SimulationCraft's priority
+-- list (Rules.lua, generated) and settled by Blizzard's Assisted Combat where the client
+-- hides the state the list asks about. Engine.lua holds the rule logic; this file is the
+-- WoW side: what can still be read in combat, cast tracking, the icon, slash commands.
+--
+-- What is read in combat, and nothing else:
+--   C_AssistedCombat.GetNextCastSpell()       Blizzard's own suggestion
+--   C_Spell.IsSpellUsable(id)                 usable right now (resources, pet, target)
+--   C_Spell.GetSpellCooldown(id).isActive /   documented NeverSecret: on cooldown yes/no,
+--     .isOnGCD, GetSpellCharges(id).isActive    only the GCD yes/no, below max charges yes/no
+--   UNIT_SPELLCAST_SUCCEEDED for "player"     my own casts (cooldown and buff timers are
+--                                             counted from these, locally)
+-- Cooldown lengths, haste and talents are snapshotted out of combat, when they are plain.
+
+local ADDON_NAME = ...
+
+local Engine = HotsBBRotationEngine
+local HBR = {}
+_G.HotsBBRotation = HBR
+
+local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
+local UPDATE_INTERVAL = 0.1
+
+local DEFAULTS = {
+  enabled = true,
+  locked = false,
+  scale = 1,
+  enemies = "auto",     -- "auto" (hostile nameplates in combat) or a fixed number
+  showBlizzard = true,  -- small icon with Blizzard's pick when the sim rule overrides it
+  point = { "CENTER", "CENTER", 0, -140 },
+}
+
+local db
+local rules            -- HotsBBRotationRules[specID] for the active spec, or nil
+local idToToken = {}   -- spellID -> APL token
+local nameToToken = {} -- localized spell name -> APL token (for IDs the data does not list)
+local talents = {}     -- [spellID] = true for every talent taken
+local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
+local gcdMax = 1.5
+local lastCast = {}    -- [token] = GetTime() of my last successful cast
+local prevGcd = {}     -- most recent rotation casts, newest first
+local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
+local broken           -- set after an evaluation error: fall back to Blizzard's pick only
+
+local function Print(msg) print(CHAT_PREFIX .. msg) end
+
+-- A value the client marked secret cannot be compared or branched on; treat it as absent.
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+-- ── Spell identity ───────────────────────────────────────────────────────────
+
+local function SpellName(id)
+  local name = C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+  return plain(name)
+end
+
+local function BuildSpellMaps()
+  wipe(idToToken)
+  wipe(nameToToken)
+  if not rules then return end
+  for token, ids in pairs(rules.spells) do
+    for _, id in ipairs(ids) do
+      idToToken[id] = token
+      local name = SpellName(id)
+      if name then nameToToken[name] = token end
+    end
+  end
+end
+
+-- Blizzard and cast events may report an override or a sibling ID of a rotation spell
+-- (Arcane Shot for Cobra Shot, a hero-talent variant). Match by ID, then by what the ID
+-- overrides to, then by the client's own name for it — never by a hardcoded English name.
+local function TokenFor(spellID)
+  if not spellID then return nil end
+  local token = idToToken[spellID]
+  if token then return token end
+  local override = C_Spell.GetOverrideSpell and plain(C_Spell.GetOverrideSpell(spellID))
+  if override and idToToken[override] then return idToToken[override] end
+  local name = SpellName(spellID)
+  return name and nameToToken[name] or nil
+end
+
+-- ── Out-of-combat snapshots ──────────────────────────────────────────────────
+
+local function RefreshTalents()
+  wipe(talents)
+  local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  local config = configID and C_Traits.GetConfigInfo(configID)
+  if not config then return end
+  for _, treeID in ipairs(config.treeIDs or {}) do
+    for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+      local node = C_Traits.GetNodeInfo(configID, nodeID)
+      -- A hero-tree node only counts while its sub-tree is the selected one.
+      local live = node and node.activeEntry and (node.activeRank or 0) > 0
+        and (not node.subTreeID or node.subTreeActive)
+      if live then
+        local entry = C_Traits.GetEntryInfo(configID, node.activeEntry.entryID)
+        local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+        if def and def.spellID then talents[def.spellID] = true end
+      end
+    end
+  end
+end
+
+local function HasTalent(spellID)
+  if talents[spellID] then return true end
+  return IsPlayerSpell and IsPlayerSpell(spellID) or false
+end
+
+local function SnapshotSpells()
+  if not rules or InCombatLockdown() then return end
+  for token, ids in pairs(rules.spells) do
+    local id = ids[1]
+    local snap = snapshot[token] or {}
+    local charges = C_Spell.GetSpellCharges(id)
+    local duration = charges and plain(charges.cooldownDuration)
+    snap.maxCharges = charges and plain(charges.maxCharges) or 1
+    if not duration or duration <= 0 then
+      local base = GetSpellBaseCooldown and GetSpellBaseCooldown(id)
+      duration = base and base > 0 and base / 1000 or nil
+    end
+    snap.duration = duration
+    snapshot[token] = snap
+  end
+  local haste = plain(UnitSpellHaste("player")) or 0
+  gcdMax = math.max(0.75, 1.5 / (1 + haste / 100))
+end
+
+local function LoadSpec()
+  local specIndex = GetSpecialization and GetSpecialization()
+  local specID = specIndex and GetSpecializationInfo(specIndex)
+  rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
+  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart)
+  BuildSpellMaps()
+  RefreshTalents()
+  SnapshotSpells()
+end
+
+-- ── Cast tracking ────────────────────────────────────────────────────────────
+
+local function Contains(list, value)
+  if list then
+    for _, v in ipairs(list) do if v == value then return true end end
+  end
+  return false
+end
+
+local function OnPlayerCast(spellID)
+  if not rules then return end
+  local token = TokenFor(plain(spellID))
+  if not token then return end
+  local now = GetTime()
+  lastCast[token] = now
+  table.insert(prevGcd, 1, token)
+  prevGcd[4] = nil
+  for name, buff in pairs(rules.buffs) do
+    if Contains(buff.lose, token) then buffStart[name] = nil end
+    if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
+      buffStart[name] = now
+    end
+  end
+end
+
+-- ── Reading combat state ─────────────────────────────────────────────────────
+
+-- depleted: no charge left / on a real cooldown (the GCD does not count: the icon should
+-- already show the next press while the GCD rolls). recharging: below max charges.
+local function ReadCooldown(id)
+  local depleted, recharging, maxCharges = false, false, nil
+  local cd = C_Spell.GetSpellCooldown(id)
+  if cd then
+    local active = plain(cd.isActive)
+    if active == nil then
+      local duration = plain(cd.duration)
+      active = duration ~= nil and duration > 1.5
+    end
+    depleted = active and plain(cd.isOnGCD) ~= true or false
+  end
+  local charges = C_Spell.GetSpellCharges(id)
+  if charges then
+    maxCharges = plain(charges.maxCharges)
+    recharging = plain(charges.isActive) == true
+  end
+  return depleted, recharging or depleted, maxCharges
+end
+
+local function CountEnemies()
+  if type(db.enemies) == "number" then return db.enemies end
+  local n = 0
+  local ok = pcall(function()
+    for _, plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
+      local unit = plain(plate.namePlateUnitToken)
+      if unit and plain(UnitCanAttack("player", unit)) and plain(UnitAffectingCombat(unit))
+        and not plain(UnitIsDead(unit)) then
+        n = n + 1
+      end
+    end
+  end)
+  if not ok or n < 1 then return 1 end
+  return n
+end
+
+local function BuildEnv(blizzardToken)
+  local now = GetTime()
+  local enemies = CountEnemies()
+  local env = { blizzard = blizzardToken }
+
+  function env.talent(spellID) return HasTalent(spellID) end
+  function env.enemies() return enemies end
+  -- Haste gained in combat (Bloodlust, procs) only shortens the GCD and is not readable.
+  function env.gcd() return math.max(0.75, gcdMax * 0.7), gcdMax end
+  function env.prevGcd(n) return prevGcd[n] end
+
+  function env.castTime(token)
+    local id = token and rules.spells[token] and rules.spells[token][1]
+    local info = id and C_Spell.GetSpellInfo(id)
+    local ms = info and plain(info.castTime)
+    if ms then return ms / 1000 * 0.7, ms / 1000 end
+    return 0, 3
+  end
+
+  function env.cooldown(token)
+    local ids = rules.spells[token]
+    if not ids then return nil end
+    local depleted, recharging, maxCharges = ReadCooldown(ids[1])
+    local snap = snapshot[token] or {}
+    return {
+      depleted = depleted,
+      recharging = recharging,
+      maxCharges = maxCharges or snap.maxCharges or 1,
+      duration = snap.duration,
+      sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
+      model = rules.cooldownModel[token],
+    }
+  end
+
+  function env.buffRemains(name)
+    local buff = rules.buffs[name]
+    if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
+    local start = buffStart[name]
+    local left = start and (buff.duration - (now - start)) or 0
+    if left > 0 then return left, left end
+    -- Expired by my own clock; another source may have re-applied it without a cast.
+    if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
+    return 0, 0
+  end
+
+  function env.castable(token)
+    for _, id in ipairs(rules.spells[token] or {}) do
+      if plain(C_Spell.IsSpellUsable(id)) and not ReadCooldown(id) then return true end
+    end
+    return false
+  end
+
+  return env
+end
+
+local function BlizzardPick()
+  if not (C_AssistedCombat and C_AssistedCombat.GetNextCastSpell) then return nil end
+  local ok, spellID = pcall(C_AssistedCombat.GetNextCastSpell, false)
+  return ok and plain(spellID) or nil
+end
+
+-- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
+local function Evaluate(wantTrace)
+  local blizzardID = BlizzardPick()
+  if not rules then return blizzardID, "blizzard", nil, blizzardID end
+  local blizzardToken = TokenFor(blizzardID)
+  -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
+  -- priority list has no opinion on that and nothing in it would work anyway.
+  if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
+  local result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  if not result then return nil, nil, nil, blizzardID, trace end
+  local spellID = rules.spells[result.spell][1]
+  if result.spell == blizzardToken then spellID = blizzardID end
+  return spellID, result.source, result.line, blizzardID, trace
+end
+
+-- ── Icon ─────────────────────────────────────────────────────────────────────
+
+local frame
+local SOURCE_COLOR = {
+  sim = { 0.30, 0.90, 0.40 },      -- the priority list is certain
+  agree = { 0.95, 0.80, 0.25 },    -- list unsure, Blizzard picked this line
+  blizzard = { 0.60, 0.60, 0.60 }, -- Blizzard's pick, the list had nothing certain
+  maybe = { 0.60, 0.60, 0.60 },
+}
+local SOURCE_TEXT = {
+  sim = "Priority list rule (certain)",
+  agree = "Priority list rule, confirmed by Blizzard's suggestion",
+  blizzard = "Blizzard's suggestion (no priority rule could be confirmed)",
+  maybe = "First priority rule that might apply (Blizzard has no suggestion)",
+}
+
+local function EnemyLabel()
+  if type(db.enemies) == "number" then
+    return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
+  end
+  return "auto: " .. CountEnemies()
+end
+
+local function ShouldShow()
+  if not db.enabled or not rules then return false end
+  if not db.locked then return true end
+  if UnitAffectingCombat("player") then return true end
+  return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
+end
+
+local function Refresh()
+  if not frame then return end
+  if not ShouldShow() then frame:Hide() return end
+  frame:Show()
+
+  local spellID, source, line, blizzardID
+  if broken then
+    spellID, source, blizzardID = BlizzardPick(), "blizzard", nil
+  else
+    local ok, a, b, c, d = pcall(Evaluate)
+    if ok then
+      spellID, source, line, blizzardID = a, b, c, d
+    else
+      broken = true
+      Print("rule evaluation failed, showing Blizzard's suggestion only until /reload. " .. tostring(a))
+    end
+  end
+
+  frame.current = { spellID = spellID, source = source, line = line, blizzardID = blizzardID }
+  if spellID then
+    frame.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    frame.icon:SetDesaturated(false)
+  else
+    frame.icon:SetTexture(134400) -- question mark
+    frame.icon:SetDesaturated(true)
+  end
+  local c = SOURCE_COLOR[source or "maybe"]
+  for _, edge in ipairs(frame.edges) do edge:SetColorTexture(c[1], c[2], c[3], 1) end
+
+  local differs = db.showBlizzard and blizzardID and spellID and blizzardID ~= spellID
+  if differs then
+    frame.alt.icon:SetTexture(C_Spell.GetSpellTexture(blizzardID))
+    frame.alt:Show()
+  else
+    frame.alt:Hide()
+  end
+  frame.label:SetText(db.locked and "" or EnemyLabel())
+end
+
+local function ShowTooltip(self)
+  local cur = self.current
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:AddLine("HotsBB Rotation")
+  if cur and cur.spellID then
+    GameTooltip:AddLine(SpellName(cur.spellID) or "?", 1, 1, 1)
+    GameTooltip:AddLine(SOURCE_TEXT[cur.source] or "", 0.8, 0.8, 0.8, true)
+    if cur.line then GameTooltip:AddLine(cur.line.raw, 0.5, 0.8, 1, true) end
+    if cur.blizzardID and cur.blizzardID ~= cur.spellID then
+      GameTooltip:AddLine("Blizzard suggests: " .. (SpellName(cur.blizzardID) or "?"), 0.8, 0.8, 0.8)
+    end
+  end
+  GameTooltip:AddLine("Targets: " .. EnemyLabel(), 0.8, 0.8, 0.8)
+  GameTooltip:AddLine("Drag to move. Right-click: target count. /hbr lock when placed.", 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
+
+local ENEMY_CYCLE = { "auto", 1, 2, 3, 5 }
+local function CycleEnemies()
+  local at = 1
+  for i, v in ipairs(ENEMY_CYCLE) do if v == db.enemies then at = i end end
+  db.enemies = ENEMY_CYCLE[at % #ENEMY_CYCLE + 1]
+  Refresh()
+end
+
+local function ApplyLayout()
+  frame:SetScale(db.scale)
+  frame:ClearAllPoints()
+  frame:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
+  frame:EnableMouse(not db.locked)
+end
+
+local function CreateIcon()
+  frame = CreateFrame("Frame", "HotsBBRotationIcon", UIParent)
+  frame:SetSize(52, 52)
+  frame:SetFrameStrata("MEDIUM")
+  frame:SetMovable(true)
+  frame:SetClampedToScreen(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", function(self) if not db.locked then self:StartMoving() end end)
+  frame:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local point, _, relPoint, x, y = self:GetPoint(1)
+    db.point = { point, relPoint, x, y }
+  end)
+  frame:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then CycleEnemies() end end)
+  frame:SetScript("OnEnter", ShowTooltip)
+  frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  frame.icon = frame:CreateTexture(nil, "ARTWORK")
+  frame.icon:SetPoint("TOPLEFT", 2, -2)
+  frame.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+  frame.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+  frame.edges = {}
+  local function Edge(p1, p2, w, h)
+    local t = frame:CreateTexture(nil, "BORDER")
+    t:SetPoint(p1); t:SetPoint(p2)
+    if w then t:SetWidth(w) else t:SetHeight(h) end
+    frame.edges[#frame.edges + 1] = t
+  end
+  Edge("TOPLEFT", "TOPRIGHT", nil, 2)
+  Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
+  Edge("TOPLEFT", "BOTTOMLEFT", 2)
+  Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
+
+  frame.alt = CreateFrame("Frame", nil, frame)
+  frame.alt:SetSize(22, 22)
+  frame.alt:SetPoint("BOTTOMRIGHT", 8, -8)
+  frame.alt.bg = frame.alt:CreateTexture(nil, "BACKGROUND")
+  frame.alt.bg:SetAllPoints()
+  frame.alt.bg:SetColorTexture(0, 0, 0, 1)
+  frame.alt.icon = frame.alt:CreateTexture(nil, "ARTWORK")
+  frame.alt.icon:SetPoint("TOPLEFT", 1, -1)
+  frame.alt.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  frame.alt.icon:SetDesaturated(true)
+
+  frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  frame.label:SetPoint("TOP", frame, "BOTTOM", 0, -3)
+
+  local elapsedSince = 0
+  local ticker = CreateFrame("Frame")
+  ticker:SetScript("OnUpdate", function(_, elapsed)
+    elapsedSince = elapsedSince + elapsed
+    if elapsedSince >= UPDATE_INTERVAL then
+      elapsedSince = 0
+      Refresh()
+    end
+  end)
+
+  ApplyLayout()
+end
+
+-- ── Slash commands ───────────────────────────────────────────────────────────
+
+local function PrintWhy()
+  if not rules then Print("no rules for this spec (Beast Mastery only for now).") return end
+  local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
+  if not ok then Print("evaluation error: " .. tostring(spellID)) return end
+  Print(("showing %s — %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
+  Print("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing") .. "; targets " .. EnemyLabel())
+  for _, step in ipairs(trace or {}) do
+    print(("  |cff999999%s|r  %s"):format(step.verdict, step.line.raw))
+  end
+  if line then print("  |cff4de666chosen|r  " .. line.raw) end
+end
+
+local function Slash(msg)
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "lock" then db.locked = true
+  elseif cmd == "unlock" then db.locked = false
+  elseif cmd == "on" then db.enabled = true
+  elseif cmd == "off" then db.enabled = false
+  elseif cmd == "blizzard" then db.showBlizzard = not db.showBlizzard
+  elseif cmd == "scale" and tonumber(arg) then db.scale = math.min(3, math.max(0.5, tonumber(arg)))
+  elseif cmd == "targets" or cmd == "enemies" then
+    if arg == "auto" then db.enemies = "auto"
+    elseif tonumber(arg) then db.enemies = math.max(1, math.floor(tonumber(arg)))
+    else Print("usage: /hbr targets auto | <number>") return end
+  elseif cmd == "why" then PrintWhy() return
+  elseif cmd == "reset" then
+    for k in pairs(db) do db[k] = nil end
+    for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
+  else
+    Print("/hbr lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | why | reset")
+    return
+  end
+  ApplyLayout()
+  Refresh()
+end
+
+-- ── Events ───────────────────────────────────────────────────────────────────
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
+  if event == "ADDON_LOADED" then
+    if arg1 ~= ADDON_NAME then return end
+    HotsBBRotationDB = type(HotsBBRotationDB) == "table" and HotsBBRotationDB or {}
+    db = HotsBBRotationDB
+    for k, v in pairs(DEFAULTS) do
+      if db[k] == nil then db[k] = type(v) == "table" and { unpack(v) } or v end
+    end
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+    events:RegisterEvent("TRAIT_CONFIG_UPDATED")
+    events:RegisterEvent("PLAYER_TALENT_UPDATE")
+    events:RegisterEvent("SPELLS_CHANGED")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("UNIT_SPELL_HASTE")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    SLASH_HOTSBBROTATION1 = "/hbr"
+    SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
+    SlashCmdList.HOTSBBROTATION = Slash
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnPlayerCast(arg3)
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+    if event == "PLAYER_SPECIALIZATION_CHANGED" and arg1 and arg1 ~= "player" then return end
+    if not frame then CreateIcon() end
+    LoadSpec()
+    Refresh()
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    wipe(prevGcd)
+    SnapshotSpells()
+  elseif event == "UNIT_SPELL_HASTE" then
+    if arg1 == "player" then SnapshotSpells() end
+  else -- talents or spellbook changed
+    RefreshTalents()
+    BuildSpellMaps()
+    SnapshotSpells()
+  end
+end)
+
+HBR._internal = {
+  Evaluate = Evaluate,
+  OnPlayerCast = OnPlayerCast,
+  TokenFor = TokenFor,
+  LoadSpec = LoadSpec,
+  Refresh = Refresh,
+  Slash = Slash,
+  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, snapshot = snapshot, db = db } end,
+}

@@ -48,6 +48,8 @@ jobs:
         run: node scripts/check-lua.js
       - name: Export script syntax
         run: node --check scripts/export-meta-builds.js
+      - name: Rotation rules are compiled from the vendored APL
+        run: node scripts/export-rotation.js --check
       - name: Workflow YAML
         run: |
           node -e "
