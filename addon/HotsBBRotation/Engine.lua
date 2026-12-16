@@ -14,7 +14,8 @@
 -- Walking the list top-down, the first castable line whose condition is certainly true
 -- wins. A line whose condition is unknown wins only if it is the spell Blizzard's Assisted
 -- Combat is suggesting right now — Blizzard's engine sees the real state, so its pick
--- settles what this one cannot see. If nothing is certain, Blizzard's pick stands.
+-- settles what this one cannot see. If nothing is certain, Blizzard's pick stands, unless
+-- the list ruled that spell out for certain; then the first line that might apply is shown.
 
 local Engine = {}
 HotsBBRotationEngine = Engine
@@ -201,8 +202,12 @@ local function walk(rules, listName, env, state, certain, depth)
       elseif not state.maybe then
         state.maybe = line
       end
-    elseif state.trace then
-      state.trace[#state.trace + 1] = { line = line, verdict = t == false and "false" or "not castable" }
+    else
+      -- The list certainly does not want Blizzard's spell on this line.
+      if t == false and line.spell == state.blizzard then state.rejected = true end
+      if state.trace then
+        state.trace[#state.trace + 1] = { line = line, verdict = t == false and "false" or "not castable" }
+      end
     end
   end
   return nil
@@ -218,7 +223,12 @@ function Engine.Recommend(rules, env, opts)
   local result = walk(rules, "default", env, state, true, 0)
   if result == STOP then result = nil end
   if not result then
-    if env.blizzard then
+    -- Reaching here with a Blizzard pick means no line for that spell could apply. If the
+    -- list ruled the spell out for certain (say, Wild Thrash while Beast Cleave is still
+    -- up), do not fall back to it: show the first line that might apply instead.
+    if state.rejected and state.maybe then
+      result = { spell = state.maybe.spell, line = state.maybe, source = "maybe" }
+    elseif env.blizzard then
       result = { spell = env.blizzard, source = "blizzard" }
     elseif state.maybe then
       result = { spell = state.maybe.spell, line = state.maybe, source = "maybe" }

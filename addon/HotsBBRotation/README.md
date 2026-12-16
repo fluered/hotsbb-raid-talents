@@ -28,6 +28,8 @@ comes out **true**, **false** or **unknown**:
 3. A line that is unknown wins only if its spell is what Blizzard suggests right now
    (yellow border) — Blizzard's engine sees the real state.
 4. If nothing is certain, Blizzard's suggestion is shown as is (grey border).
+   Exception: if the list rules Blizzard's spell out for certain (Wild Thrash while Beast
+   Cleave is still up), the first line that might apply is shown instead.
 
 When the icon overrides Blizzard, Blizzard's pick is shown small in the corner.
 
@@ -82,7 +84,7 @@ Adding a spec means adding an entry to `SPECS` and vendoring its `.simc`.
 
 Same approach as HotsBB Talents: `scripts/check-lua.js` syntax-checks the Lua, and a
 `fengari` harness with a stubbed WoW API (kept in the Claude scratchpad, not the repo)
-loads all three files and drives 63 checks through `HotsBBRotation._internal` — openers,
+loads all three files and drives 70 checks through `HotsBBRotation._internal` — openers,
 cleave sequencing, Withering Fire, Nature's Ally, off-spec, slash commands, dragging and locking the icon.
 
 To verify in a real client: `isActive` / `isOnGCD` behave as documented in combat, the

@@ -301,7 +301,7 @@ local SOURCE_TEXT = {
   sim = "Priority list rule (certain)",
   agree = "Priority list rule, confirmed by Blizzard's suggestion",
   blizzard = "Blizzard's suggestion (no priority rule could be confirmed)",
-  maybe = "First priority rule that might apply (Blizzard has no suggestion)",
+  maybe = "First priority rule that might apply (Blizzard has no suggestion, or the list rules its suggestion out)",
 }
 
 local function EnemyLabel()
