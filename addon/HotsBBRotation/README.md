@@ -31,7 +31,9 @@ comes out **true**, **false** or **unknown**:
    Exception: if the list rules Blizzard's spell out for certain (Wild Thrash while Beast
    Cleave is still up), the first line that might apply is shown instead.
 
-When the icon overrides Blizzard, Blizzard's pick is shown small in the corner.
+When the icon overrides Blizzard, Blizzard's pick is shown small in the corner. A red border
+means the rule evaluation hit an error and only Blizzard's pick is shown; it retries every
+couple of seconds and `/hbr why` prints the error.
 
 What that buys over Blizzard's helper alone, for BM: talent-specific lists (Dark Ranger vs
 Pack Leader, single target vs cleave), Barbed Shot before Bestial Wrath, Wild Thrash right
@@ -55,7 +57,11 @@ is an expectation, not a result.
   or with an attackable target).
 - Target count: automatic from hostile nameplates in combat, which counts mobs out of
   cleave range too. Right-click the unlocked icon or `/hbr targets 1|2|3|…|auto` to pin it.
-- `/hbr why` prints the lines considered and which one was chosen.
+- The target count is always shown under the icon (`auto: 3`, `1 target (set)`; a `?` means
+  the client would not say which nameplates are hostile or in combat, so all are counted).
+  With one target the single-target list is used, which never asks for Wild Thrash.
+- `/hbr why` prints the lines considered, which one was chosen, and what the addon believes
+  about every spell's cooldown and every tracked buff.
 - `/hbr on|off`, `/hbr scale 0.5-3`, `/hbr blizzard` (toggle the corner icon), `/hbr reset`.
 
 ## Files
@@ -84,7 +90,7 @@ Adding a spec means adding an entry to `SPECS` and vendoring its `.simc`.
 
 Same approach as HotsBB Talents: `scripts/check-lua.js` syntax-checks the Lua, and a
 `fengari` harness with a stubbed WoW API (kept in the Claude scratchpad, not the repo)
-loads all three files and drives 70 checks through `HotsBBRotation._internal` — openers,
+loads all three files and drives 78 checks through `HotsBBRotation._internal` — openers,
 cleave sequencing, Withering Fire, Nature's Ally, off-spec, slash commands, dragging and locking the icon.
 
 To verify in a real client: `isActive` / `isOnGCD` behave as documented in combat, the

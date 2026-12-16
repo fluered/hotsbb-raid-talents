@@ -40,7 +40,10 @@ local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
 local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
-local broken           -- set after an evaluation error: fall back to Blizzard's pick only
+local lastError        -- text of the most recent evaluation error, shown by /hbr why
+local retryAt = 0      -- after an error, show Blizzard's pick until this time, then try again
+local lastErrorPrint = 0
+local countReadable = true -- false when the client would not say which nameplates are hostile / in combat
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
 
@@ -86,7 +89,7 @@ end
 -- ── Out-of-combat snapshots ──────────────────────────────────────────────────
 
 local function RefreshTalents()
-  wipe(talents)
+  local found = {}
   local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
   local config = configID and C_Traits.GetConfigInfo(configID)
   if not config then return end
@@ -99,10 +102,12 @@ local function RefreshTalents()
       if live then
         local entry = C_Traits.GetEntryInfo(configID, node.activeEntry.entryID)
         local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
-        if def and def.spellID then talents[def.spellID] = true end
+        if def and def.spellID then found[def.spellID] = true end
       end
     end
   end
+  -- Keep the previous set if this read came back empty (tree not readable right now).
+  if next(found) then talents = found end
 end
 
 local function HasTalent(spellID)
@@ -200,14 +205,23 @@ local function CountEnemies()
   local n = 0
   local ok = pcall(function()
     -- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
+    -- A flag the client will not reveal (nil) is not a "no": count the unit rather than
+    -- quietly collapsing to one target, which would switch the whole rotation to the
+    -- single-target list. The label shows a "?" while that is happening.
+    local unreadable = false
     for i = 1, 40 do
       local unit = "nameplate" .. i
-      if plain(UnitExists(unit)) and plain(UnitCanAttack("player", unit)) and plain(UnitAffectingCombat(unit))
-        and not plain(UnitIsDead(unit)) then
-        n = n + 1
+      if plain(UnitExists(unit)) then
+        local hostile = plain(UnitCanAttack("player", unit))
+        local fighting = plain(UnitAffectingCombat(unit))
+        local dead = plain(UnitIsDead(unit))
+        if hostile == nil or fighting == nil then unreadable = true end
+        if hostile ~= false and fighting ~= false and dead ~= true then n = n + 1 end
       end
     end
+    countReadable = not unreadable
   end)
+  if not ok then countReadable = false end
   if not ok or n < 1 then return 1 end
   return n
 end
@@ -296,11 +310,13 @@ local SOURCE_COLOR = {
   agree = { 0.95, 0.80, 0.25 },    -- list unsure, Blizzard picked this line
   blizzard = { 0.60, 0.60, 0.60 }, -- Blizzard's pick, the list had nothing certain
   maybe = { 0.60, 0.60, 0.60 },
+  error = { 0.90, 0.20, 0.20 },    -- evaluation failed: Blizzard's pick only
 }
 local SOURCE_TEXT = {
   sim = "Priority list rule (certain)",
   agree = "Priority list rule, confirmed by Blizzard's suggestion",
   blizzard = "Blizzard's suggestion (no priority rule could be confirmed)",
+  error = "Blizzard's suggestion only: the rule evaluation hit an error (/hbr why)",
   maybe = "First priority rule that might apply (Blizzard has no suggestion, or the list rules its suggestion out)",
 }
 
@@ -308,7 +324,7 @@ local function EnemyLabel()
   if type(db.enemies) == "number" then
     return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
   end
-  return "auto: " .. CountEnemies()
+  return "auto: " .. CountEnemies() .. (countReadable and "" or "?")
 end
 
 local function ShouldShow()
@@ -324,17 +340,24 @@ local function Refresh()
   frame:Show()
 
   local spellID, source, line, blizzardID
-  if broken then
-    spellID, source, blizzardID = BlizzardPick(), "blizzard", nil
-  else
+  local failed = GetTime() < retryAt
+  if not failed then
     local ok, a, b, c, d = pcall(Evaluate)
     if ok then
       spellID, source, line, blizzardID = a, b, c, d
     else
-      broken = true
-      Print("rule evaluation failed, showing Blizzard's suggestion only until /reload. " .. tostring(a))
+      -- Blizzard's pick alone is a much weaker rotation (it only refreshes Beast Cleave on
+      -- 4+ targets, for one), so never stay in this state: retry shortly, and make it visible.
+      failed = true
+      lastError = tostring(a)
+      retryAt = GetTime() + 2
+      if GetTime() - lastErrorPrint > 60 then
+        lastErrorPrint = GetTime()
+        Print("rule evaluation failed, showing Blizzard's suggestion for now (red border). /hbr why has the error.")
+      end
     end
   end
+  if failed then spellID, source, blizzardID = BlizzardPick(), "error", nil end
 
   frame.current = { spellID = spellID, source = source, line = line, blizzardID = blizzardID }
   if spellID then
@@ -354,7 +377,7 @@ local function Refresh()
   else
     frame.alt:Hide()
   end
-  frame.label:SetText(db.locked and "" or EnemyLabel())
+  frame.label:SetText(EnemyLabel())
 end
 
 local function ShowTooltip(self)
@@ -379,6 +402,7 @@ local function CycleEnemies()
   local at = 1
   for i, v in ipairs(ENEMY_CYCLE) do if v == db.enemies then at = i end end
   db.enemies = ENEMY_CYCLE[at % #ENEMY_CYCLE + 1]
+  Print("target count: " .. (db.enemies == "auto" and "automatic" or (db.enemies .. " (fixed)")) .. ". Right-click the icon or /hbr targets auto to change.")
   Refresh()
 end
 
@@ -455,6 +479,7 @@ end
 
 local function PrintWhy()
   if not rules then Print("no rules for this spec (Beast Mastery only for now).") return end
+  if lastError then Print("last evaluation error: " .. lastError) end
   local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
   if not ok then Print("evaluation error: " .. tostring(spellID)) return end
   Print(("showing %s — %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
@@ -463,6 +488,19 @@ local function PrintWhy()
     print(("  |cff999999%s|r  %s"):format(step.verdict, step.line.raw))
   end
   if line then print("  |cff4de666chosen|r  " .. line.raw) end
+  -- What the addon believes about each spell and buff, for diagnosing a wrong pick.
+  local now = GetTime()
+  for token, ids in pairs(rules.spells) do
+    local depleted, recharging = ReadCooldown(ids[1])
+    print(("  %s: usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token,
+      tostring(plain(C_Spell.IsSpellUsable(ids[1]))), tostring(depleted), tostring(recharging),
+      lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
+  end
+  for name, buff in pairs(rules.buffs) do
+    local talented = not buff.talent or HasTalent(buff.talent)
+    local left = buffStart[name] and (buff.duration - (now - buffStart[name])) or 0
+    print(("  buff %s: %s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer"))
+  end
 end
 
 local function Slash(msg)
@@ -479,6 +517,7 @@ local function Slash(msg)
     else Print("usage: /hbr targets auto | <number>") return end
   elseif cmd == "why" then PrintWhy() return
   elseif cmd == "reset" then
+    lastError, retryAt = nil, 0
     for k in pairs(db) do db[k] = nil end
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
