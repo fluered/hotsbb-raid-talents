@@ -27,6 +27,7 @@ local DEFAULTS = {
   scale = 1,
   enemies = "auto",     -- "auto" (hostile nameplates in combat) or a fixed number
   showBlizzard = true,  -- small icon with Blizzard's pick when the sim rule overrides it
+  showKeybind = true,   -- the key bound to the suggested spell, in the icon's corner
   point = { "CENTER", "CENTER", 0, -140 },
 }
 
@@ -302,6 +303,98 @@ local function Evaluate(wantTrace)
   return spellID, result.source, result.line, blizzardID, trace
 end
 
+-- ── Keybinds ─────────────────────────────────────────────────────────────────
+-- The key for a spell is the key bound to an action bar slot that holds it (directly or
+-- through a macro currently showing it). Looked up lazily and cached until the bars or
+-- the bindings change.
+
+local keybindCache = {} -- [spellID] = short key text, or false for "none found"
+
+-- Action slot -> binding command, for Blizzard's bars.
+local SLOT_BARS = {
+  { 1, "ACTIONBUTTON" },            -- main bar
+  { 61, "MULTIACTIONBAR1BUTTON" },  -- bottom left
+  { 49, "MULTIACTIONBAR2BUTTON" },  -- bottom right
+  { 25, "MULTIACTIONBAR3BUTTON" },  -- right
+  { 37, "MULTIACTIONBAR4BUTTON" },  -- right 2
+  { 145, "MULTIACTIONBAR5BUTTON" },
+  { 157, "MULTIACTIONBAR6BUTTON" },
+  { 169, "MULTIACTIONBAR7BUTTON" },
+}
+
+local function SlotKey(slot)
+  if not GetBindingKey then return nil end
+  local page = GetActionBarPage and GetActionBarPage() or 1
+  -- Slots 13-24 are the main bar's second page: same keys, but only while paged there.
+  if slot >= 13 and slot <= 24 then
+    return page == 2 and GetBindingKey("ACTIONBUTTON" .. (slot - 12)) or nil
+  end
+  for _, bar in ipairs(SLOT_BARS) do
+    local index = slot - bar[1] + 1
+    if index >= 1 and index <= 12 and not (bar[1] == 1 and page ~= 1) then
+      local key = GetBindingKey(bar[2] .. index)
+      if key then return key end
+    end
+  end
+  -- Bar addons that keep Blizzard's slot numbers but bind their own buttons.
+  return GetBindingKey("CLICK BT4Button" .. slot .. ":Keybind")
+    or GetBindingKey("CLICK BT4Button" .. slot .. ":LeftButton")
+    or GetBindingKey("CLICK DominosActionButton" .. slot .. ":HOTKEY")
+end
+
+local KEY_SHORT = {
+  { "SHIFT%-", "S" }, { "CTRL%-", "C" }, { "ALT%-", "A" }, { "META%-", "M" },
+  { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "BUTTON", "M" },
+  { "NUMPAD", "N" }, { "SPACE", "Spc" }, { "BACKSPACE", "Bksp" }, { "ESCAPE", "Esc" },
+}
+local function ShortKey(key)
+  for _, r in ipairs(KEY_SHORT) do key = key:gsub(r[1], r[2]) end
+  return key
+end
+
+local function SlotsFor(spellID)
+  local slots = {}
+  local found = C_ActionBar and C_ActionBar.FindSpellActionButtons and C_ActionBar.FindSpellActionButtons(spellID)
+  for _, slot in ipairs(found or {}) do slots[#slots + 1] = slot end
+  if GetActionInfo then
+    -- Macros: a macro slot reports the spell it would cast right now.
+    for slot = 1, 180 do
+      local kind, id, subType = GetActionInfo(slot)
+      if kind == "macro" and subType == "spell" and plain(id) == spellID then slots[#slots + 1] = slot end
+    end
+  end
+  return slots
+end
+
+local function LookupKeybind(spellID)
+  for _, slot in ipairs(SlotsFor(spellID)) do
+    local key = SlotKey(slot)
+    if key then return ShortKey(key) end
+  end
+  return nil
+end
+
+-- The shown ID may be a variant Blizzard reported; the bars may hold the canonical one.
+local function KeybindFor(spellID)
+  if not spellID then return nil end
+  local cached = keybindCache[spellID]
+  if cached == nil then
+    local ok, key = pcall(LookupKeybind, spellID)
+    if not (ok and key) then
+      local token = TokenFor(spellID)
+      for _, id in ipairs(token and rules and rules.spells[token] or {}) do
+        if id ~= spellID then
+          ok, key = pcall(LookupKeybind, id)
+          if ok and key then break end
+        end
+      end
+    end
+    cached = ok and key or false
+    keybindCache[spellID] = cached
+  end
+  return cached or nil
+end
+
 -- ── Icon ─────────────────────────────────────────────────────────────────────
 
 local frame
@@ -378,6 +471,7 @@ local function Refresh()
     frame.alt:Hide()
   end
   frame.label:SetText(EnemyLabel())
+  frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
 end
 
 local function ShowTooltip(self)
@@ -459,6 +553,11 @@ local function CreateIcon()
   frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   frame.alt.icon:SetDesaturated(true)
 
+  frame.keybind = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+  frame.keybind:SetPoint("TOPRIGHT", -3, -3)
+  frame.keybind:SetJustifyH("RIGHT")
+  frame.keybind:SetTextColor(1, 1, 1)
+
   frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   frame.label:SetPoint("TOP", frame, "BOTTOM", 0, -3)
 
@@ -488,6 +587,7 @@ local function PrintWhy()
     print(("  |cff999999%s|r  %s"):format(step.verdict, step.line.raw))
   end
   if line then print("  |cff4de666chosen|r  " .. line.raw) end
+  print("  keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
   -- What the addon believes about each spell and buff, for diagnosing a wrong pick.
   local now = GetTime()
   for token, ids in pairs(rules.spells) do
@@ -510,6 +610,9 @@ local function Slash(msg)
   elseif cmd == "on" then db.enabled = true
   elseif cmd == "off" then db.enabled = false
   elseif cmd == "blizzard" then db.showBlizzard = not db.showBlizzard
+  elseif cmd == "keybind" or cmd == "keybinds" then
+    db.showKeybind = not db.showKeybind
+    Print("keybind text " .. (db.showKeybind and "on" or "off") .. ".")
   elseif cmd == "scale" and tonumber(arg) then db.scale = math.min(3, math.max(0.5, tonumber(arg)))
   elseif cmd == "targets" or cmd == "enemies" then
     if arg == "auto" then db.enemies = "auto"
@@ -521,7 +624,7 @@ local function Slash(msg)
     for k in pairs(db) do db[k] = nil end
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hbr lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | why | reset")
+    Print("/hbr lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | why | reset")
     return
   end
   ApplyLayout()
@@ -547,15 +650,21 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("UNIT_SPELL_HASTE")
+    events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+    events:RegisterEvent("UPDATE_BINDINGS")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     SLASH_HOTSBBROTATION1 = "/hbr"
     SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
     SlashCmdList.HOTSBBROTATION = Slash
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
+  elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
+    wipe(keybindCache)
   elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
     if event == "PLAYER_SPECIALIZATION_CHANGED" and arg1 and arg1 ~= "player" then return end
     if not frame then CreateIcon() end
+    wipe(keybindCache)
     LoadSpec()
     Refresh()
   elseif event == "PLAYER_REGEN_ENABLED" then

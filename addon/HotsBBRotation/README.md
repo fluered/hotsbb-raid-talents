@@ -62,6 +62,11 @@ is an expectation, not a result.
   With one target the single-target list is used, which never asks for Wild Thrash.
 - `/hbr why` prints the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
+- The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =
+  Shift-2, `M4` = mouse button 4, `WU` = wheel up). It is found through the action bar slot
+  holding the spell or a macro currently showing it, on Blizzard's bars; Bartender4 and
+  Dominos bindings are looked up too but are untested, ElvUI's own bars are not covered.
+  `/hbr keybind` turns it off.
 - `/hbr on|off`, `/hbr scale 0.5-3`, `/hbr blizzard` (toggle the corner icon), `/hbr reset`.
 
 ## Files
@@ -90,7 +95,7 @@ Adding a spec means adding an entry to `SPECS` and vendoring its `.simc`.
 
 Same approach as HotsBB Talents: `scripts/check-lua.js` syntax-checks the Lua, and a
 `fengari` harness with a stubbed WoW API (kept in the Claude scratchpad, not the repo)
-loads all three files and drives 78 checks through `HotsBBRotation._internal` — openers,
+loads all three files and drives 90 checks through `HotsBBRotation._internal` — openers,
 cleave sequencing, Withering Fire, Nature's Ally, off-spec, slash commands, dragging and locking the icon.
 
 To verify in a real client: `isActive` / `isOnGCD` behave as documented in combat, the
