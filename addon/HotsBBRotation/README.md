@@ -65,6 +65,8 @@ is an expectation, not a result.
 - The target count is always shown under the icon (`auto: 3`, `1 target (set)`; a `?` means
   the client would not say which nameplates are hostile or in combat, so all are counted).
   With one target the single-target list is used, which never asks for Wild Thrash.
+- The icon shows the global cooldown as a swipe, drawn from the game's own timer (haste
+  included). `/hbr gcd` toggles it.
 - `/hbr why` opens a window with text you can copy: the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =

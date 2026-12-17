@@ -28,6 +28,7 @@ local DEFAULTS = {
   enemies = "auto",     -- "auto" (hostile nameplates in combat) or a fixed number
   showBlizzard = true,  -- small icon with Blizzard's pick when the sim rule overrides it
   showKeybind = true,   -- the key bound to the suggested spell, in the icon's corner
+  showGCD = true,       -- global cooldown swipe over the icon
   point = { "CENTER", "CENTER", 0, -140 },
 }
 
@@ -45,6 +46,9 @@ local lastError        -- text of the most recent evaluation error, shown by /hb
 local retryAt = 0      -- after an error, show Blizzard's pick until this time, then try again
 local lastErrorPrint = 0
 local countReadable = true -- false when the client would not say which nameplates are hostile / in combat
+
+local GCD_SPELL = 61304  -- Blizzard's dummy spell that carries the global cooldown
+local onGCD = {}         -- [spellID] = isOnGCD as of the last SPELL_UPDATE_COOLDOWN
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
 
@@ -147,7 +151,7 @@ local function LoadSpec()
   local specIndex = getIndex and getIndex()
   local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
-  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart)
+  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
   BuildSpellMaps()
   RefreshTalents()
   SnapshotSpells()
@@ -180,6 +184,24 @@ end
 
 -- ── Reading combat state ─────────────────────────────────────────────────────
 
+-- The client documents isOnGCD as trustworthy only while SPELL_UPDATE_COOLDOWN is being
+-- handled, so it is recorded there instead of being read whenever the icon refreshes.
+local function RecordGCDFlags()
+  if not rules then return end
+  for _, ids in pairs(rules.spells) do
+    for _, id in ipairs(ids) do
+      local cd = C_Spell.GetSpellCooldown(id)
+      onGCD[id] = cd and plain(cd.isOnGCD) == true or false
+    end
+  end
+end
+
+-- true / false, or nil when the client does not answer.
+local function GCDRunning()
+  local cd = C_Spell.GetSpellCooldown(GCD_SPELL)
+  return cd and plain(cd.isActive)
+end
+
 -- depleted: no charge left / on a real cooldown (the GCD does not count: the icon should
 -- already show the next press while the GCD rolls). recharging: below max charges.
 local function ReadCooldown(id)
@@ -191,7 +213,11 @@ local function ReadCooldown(id)
       local duration = plain(cd.duration)
       active = duration ~= nil and duration > 1.5
     end
-    depleted = active and plain(cd.isOnGCD) ~= true or false
+    local gcdOnly = onGCD[id]
+    if gcdOnly == nil then gcdOnly = plain(cd.isOnGCD) == true end
+    -- A recorded flag outlives its GCD; once none is running, "active" is a real cooldown.
+    if gcdOnly and GCDRunning() == false then gcdOnly = false end
+    depleted = active and not gcdOnly or false
   end
   local charges = C_Spell.GetSpellCharges(id)
   if charges then
@@ -532,10 +558,28 @@ local function ShouldShow()
   return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
 end
 
+-- The client's own GCD timer goes straight into the swipe: exact, haste included, and it
+-- works while the numbers themselves are hidden from addons.
+local function UpdateSwipe()
+  local swipe = frame and frame.swipe
+  if not swipe then return end
+  local ok, duration = pcall(function()
+    return db.showGCD and GCDRunning() ~= false and C_Spell.GetSpellCooldownDuration(GCD_SPELL) or nil
+  end)
+  if ok and duration then
+    ok = pcall(swipe.SetCooldownFromDurationObject, swipe, duration, true)
+    if ok then return end
+  end
+  swipe:Clear()
+end
+
 local function Refresh()
   if not frame then return end
   if not ShouldShow() then frame:Hide() return end
-  frame:Show()
+  if not frame:IsShown() then
+    frame:Show()
+    UpdateSwipe()
+  end
 
   local spellID, source, line, blizzardID
   local failed = GetTime() < retryAt
@@ -650,9 +694,22 @@ local function CreateIcon()
   Edge("TOPLEFT", "BOTTOMLEFT", 2)
   Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
 
-  frame.alt = CreateFrame("Frame", nil, frame)
+  frame.swipe = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
+  frame.swipe:SetAllPoints(frame.icon)
+  frame.swipe:SetDrawBling(false)
+  frame.swipe:SetDrawEdge(false)
+  frame.swipe:SetHideCountdownNumbers(true)
+  frame.swipe.noCooldownCount = true -- keeps cooldown-text addons off it
+  frame.swipe:EnableMouse(false)     -- the icon underneath is what gets dragged
+
+  -- Text and the corner icon sit above the swipe so it does not darken them.
+  local top = CreateFrame("Frame", nil, frame)
+  top:SetAllPoints()
+  top:SetFrameLevel(frame.swipe:GetFrameLevel() + 2)
+
+  frame.alt = CreateFrame("Frame", nil, top)
   frame.alt:SetSize(22, 22)
-  frame.alt:SetPoint("BOTTOMRIGHT", 8, -8)
+  frame.alt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 8, -8)
   frame.alt.bg = frame.alt:CreateTexture(nil, "BACKGROUND")
   frame.alt.bg:SetAllPoints()
   frame.alt.bg:SetColorTexture(0, 0, 0, 1)
@@ -662,8 +719,8 @@ local function CreateIcon()
   frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   frame.alt.icon:SetDesaturated(true)
 
-  frame.keybind = frame:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
-  frame.keybind:SetPoint("TOPRIGHT", -3, -3)
+  frame.keybind = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+  frame.keybind:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
   frame.keybind:SetJustifyH("RIGHT")
   frame.keybind:SetTextColor(1, 1, 1)
 
@@ -820,6 +877,10 @@ local function Slash(msg)
   elseif cmd == "keybind" or cmd == "keybinds" then
     db.showKeybind = not db.showKeybind
     Print("keybind text " .. (db.showKeybind and "on" or "off") .. ".")
+  elseif cmd == "gcd" then
+    db.showGCD = not db.showGCD
+    UpdateSwipe()
+    Print("global cooldown swipe " .. (db.showGCD and "on" or "off") .. ".")
   elseif cmd == "scale" and tonumber(arg) then db.scale = math.min(3, math.max(0.5, tonumber(arg)))
   elseif cmd == "targets" or cmd == "enemies" then
     if arg == "auto" then db.enemies = "auto"
@@ -831,7 +892,7 @@ local function Slash(msg)
     for k in pairs(db) do db[k] = nil end
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hbr lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | why | reset")
+    Print("/hbr lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | reset")
     return
   end
   ApplyLayout()
@@ -860,6 +921,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
     events:RegisterEvent("UPDATE_BINDINGS")
+    events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
     SLASH_HOTSBBROTATION1 = "/hbr"
@@ -867,6 +929,9 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     SlashCmdList.HOTSBBROTATION = Slash
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
+  elseif event == "SPELL_UPDATE_COOLDOWN" then
+    RecordGCDFlags()
+    UpdateSwipe()
   elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
     wipe(keybindCache)
     petAttacks = nil
