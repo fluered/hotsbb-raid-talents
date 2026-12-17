@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #9"
+local BUILD = "2026-12-16 #10"
 
 local DEFAULTS = {
   enabled = true,
@@ -577,9 +577,25 @@ local function CleaveLeftAtNextPress()
 end
 
 -- How much focus there is stays hidden; that a spell is unusable for lack of it does not.
+-- A spell that was unaffordable at some point in a GCD stays so until the next one: focus
+-- trickling in would otherwise swap the icon just before the press. If no press follows,
+-- that ends SHORT_HOLD after the GCD.
+local SHORT_HOLD = 0.5
+local heldShort, heldGCDEnd = {}, 0
 local function ShortOfPower(id)
+  local now, left = GetTime(), (GCDLeft())
+  if left > 0 then
+    if now + left > heldGCDEnd + 0.3 then wipe(heldShort) end -- a new GCD
+    heldGCDEnd = now + left
+  elseif now > heldGCDEnd + SHORT_HOLD then
+    wipe(heldShort)
+  end
   local usable, short = C_Spell.IsSpellUsable(id)
-  return plain(usable) == false and plain(short) == true
+  if plain(usable) == false and plain(short) == true then
+    if left > 0 then heldShort[id] = true end
+    return true
+  end
+  return heldShort[id] == true
 end
 
 -- cleaveEnding: treat Beast Cleave as already gone (see Evaluate).
@@ -652,7 +668,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
 
   function env.castable(token)
     for _, id in ipairs(rules.spells[token] or {}) do
-      if plain(C_Spell.IsSpellUsable(id)) then
+      if plain(C_Spell.IsSpellUsable(id)) and not ShortOfPower(id) then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
         if not depleted or ExactCooldown(token, id).ready then return true end
