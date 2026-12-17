@@ -23,9 +23,6 @@ HotsBBRotationEngine = Engine
 local HUGE = math.huge
 local STOP = {} -- walk() result meaning "stop searching, nothing was certain"
 local EPS = 0.001
--- A hasted cooldown measured out of combat can run this much shorter in combat (Bloodlust
--- on top of procs is roughly 1.7x haste).
-local HASTED_FLOOR = 0.55
 
 -- Truth of an interval, SimC style (non-zero is true): true, false, or nil for unknown.
 local function truth(lo, hi)
@@ -50,10 +47,18 @@ local function cooldownValue(env, token, field)
   local depleted, recharging = cd.depleted, cd.recharging or cd.depleted
   local recharge = cd.duration or HUGE -- one cooldown / one charge, as measured out of combat
 
+  -- Figures the client gave outright beat anything worked out below.
+  if field == "full_recharge_time" and cd.fullRecharge then return cd.fullRecharge, cd.fullRecharge end
+  if field == "charges_fractional" and cd.charges then return cd.charges, cd.charges end
+  if field == "charges" and cd.charges then local n = math.floor(cd.charges); return n, n end
+
   if field == "remains" or field == "ready" or field == "up" then
     local lo, hi
     if not depleted then
       lo, hi = 0, 0
+    elseif cd.remains then
+      lo = math.max(EPS, cd.remains)
+      hi = lo
     else
       lo, hi = EPS, recharge
       if cd.sinceCast and recharge < HUGE then
@@ -63,7 +68,11 @@ local function cooldownValue(env, token, field)
         if cd.model == "fixed" then
           lo = hi
         elseif cd.model == "hasted" then
-          lo = math.max(EPS, recharge * HASTED_FLOOR - cd.sinceCast)
+          -- Taken at the pre-fight haste. More haste in combat only ends it sooner, and then
+          -- the client's own "ready" flag takes over; a wide range here instead would let
+          -- Blizzard's pick through seconds early (Bestial Wrath long before Wild Thrash).
+          hi = math.max(EPS, (cd.expected or recharge) - cd.sinceCast)
+          lo = hi
         end
       end
     end

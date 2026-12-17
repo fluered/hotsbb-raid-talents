@@ -69,6 +69,9 @@ is an expectation, not a result.
   included). `/hbr gcd` toggles it.
 - Beast Cleave is judged at the moment your next press lands, not now, so Wild Thrash shows
   up as soon as it is certain to be next instead of when the buff drops.
+- Cooldowns and charges use the game's own figures wherever it reveals them, as they will
+  stand at your next press. Where it hides them they are worked out from your own casts;
+  `/hbr why` shows which ("hidden by the game").
 - `/hbr why` opens a window with text you can copy: your last 15 presses, the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =

@@ -42,6 +42,8 @@ local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
 local history = {}     -- my recent rotation casts for /hbr why, newest first
 local frame            -- the icon
+local sentShown        -- what the icon showed when my current cast was sent
+local gcdLength, gcdLengthAt -- the GCD as last reported by the client, and when
 local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
@@ -178,7 +180,8 @@ local function OnPlayerCast(spellID)
   local now = GetTime()
   lastCast[token] = now
   lastPressAt = now
-  local shown = frame and frame:IsShown() and frame.current
+  local shown = sentShown or (frame and frame:IsShown() and frame.current)
+  sentShown = nil
   table.insert(history, 1, { token = token, at = now, shown = shown and shown.spellID and TokenFor(shown.spellID),
     source = shown and shown.source, targets = shown and shown.targets })
   history[16] = nil
@@ -220,6 +223,12 @@ local function GCDLeft()
   local ok, left = pcall(function()
     return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetRemainingDuration())
   end)
+  local gotTotal, total = pcall(function()
+    return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetTotalDuration())
+  end)
+  if gotTotal and type(total) == "number" and total > 0 and total <= 1.5 then
+    gcdLength, gcdLengthAt = total, GetTime()
+  end
   if ok and type(left) == "number" then return math.min(math.max(left, 0), 1.5), true end
   if not lastPressAt then return 0, false end
   return math.min(math.max(lastPressAt + gcdMax - GetTime(), 0), gcdMax), false
@@ -248,6 +257,34 @@ local function ReadCooldown(id)
     recharging = plain(charges.isActive) == true
   end
   return depleted, recharging or depleted, maxCharges
+end
+
+-- The client's own cooldown figures for a spell, as they will stand when the next press
+-- lands. Every field is nil where the client hides it. ready: castable by then.
+local function ExactCooldown(id, depleted)
+  local exact = {}
+  local wait = (GCDLeft())
+  if depleted then
+    local ok, left = pcall(function()
+      return plain(C_Spell.GetSpellCooldownDuration(id, true):GetRemainingDuration())
+    end)
+    if ok and type(left) == "number" and left > 0 then -- 0 would contradict "on cooldown"
+      exact.remains = math.max(0, left - wait)
+      exact.ready = exact.remains == 0
+    end
+  end
+  local info = C_Spell.GetSpellCharges(id)
+  local current, max = info and plain(info.currentCharges), info and plain(info.maxCharges)
+  local start, duration = info and plain(info.cooldownStartTime), info and plain(info.cooldownDuration)
+  if current and max and start and duration and duration > 0 then
+    local charges = current
+    if current < max then
+      charges = current + math.max(0, GetTime() + wait - start) / duration
+    end
+    exact.charges = math.min(max, charges)
+    exact.fullRecharge = (max - exact.charges) * duration
+  end
+  return exact
 end
 
 -- Training dummies only carry the in-combat flag on and off, so the flag alone makes the count
@@ -396,7 +433,10 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   function env.talent(spellID) return HasTalent(spellID) end
   function env.enemies() return enemies end
   -- Haste gained in combat (Bloodlust, procs) only shortens the GCD and is not readable.
-  function env.gcd() return math.max(0.75, gcdMax * 0.7), gcdMax end
+  function env.gcd()
+    if gcdLength and now - gcdLengthAt < 5 then return gcdLength, gcdLength end
+    return math.max(0.75, gcdMax * 0.7), gcdMax
+  end
   function env.prevGcd(n) return prevGcd[n] end
 
   function env.castTime(token)
@@ -412,13 +452,21 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     if not ids then return nil end
     local depleted, recharging, maxCharges = ReadCooldown(ids[1])
     local snap = snapshot[token] or {}
+    local model = rules.cooldownModel[token]
+    local exact = ExactCooldown(ids[1], depleted)
+    if exact.ready then depleted = false end
     return {
       depleted = depleted,
       recharging = recharging,
+      remains = exact.remains,
+      charges = exact.charges,
+      fullRecharge = exact.fullRecharge,
+      -- gcdMax / 1.5 is the pre-fight haste factor.
+      expected = model and model.model == "hasted" and model.base * gcdMax / 1.5 or nil,
       maxCharges = maxCharges or snap.maxCharges or 1,
       duration = snap.duration,
       sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
-      model = rules.cooldownModel[token] and rules.cooldownModel[token].model,
+      model = model and model.model,
     }
   end
 
@@ -436,7 +484,11 @@ local function BuildEnv(blizzardToken, cleaveEnding)
 
   function env.castable(token)
     for _, id in ipairs(rules.spells[token] or {}) do
-      if plain(C_Spell.IsSpellUsable(id)) and not ReadCooldown(id) then return true end
+      if plain(C_Spell.IsSpellUsable(id)) then
+        local depleted = ReadCooldown(id)
+        -- Coming off cooldown before the GCD ends counts: it is there for the next press.
+        if not depleted or ExactCooldown(id, true).ready then return true end
+      end
     end
     return false
   end
@@ -857,7 +909,14 @@ local function BuildWhy()
   for _, token in ipairs(SortedKeys(rules.spells)) do
     local id = rules.spells[token][1]
     local depleted, recharging = ReadCooldown(id)
-    Add(("  %s: usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token,
+    local exact = ExactCooldown(id, depleted)
+    local figures = "hidden by the game"
+    if not depleted and not recharging then figures = "ready"
+    elseif exact.remains or exact.charges then
+      figures = (exact.remains and ("%.1fs left"):format(exact.remains) or "")
+        .. (exact.charges and (" %.2f charges, full in %.1fs"):format(exact.charges, exact.fullRecharge) or "")
+    end
+    Add(("  %s: at next press: %s; usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token, figures,
       tostring(plain(C_Spell.IsSpellUsable(id))), tostring(depleted), tostring(recharging),
       lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
   end
@@ -994,11 +1053,15 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     SLASH_HOTSBBROTATION1 = "/hbr"
     SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
     SlashCmdList.HOTSBBROTATION = Slash
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
+  elseif event == "UNIT_SPELLCAST_SENT" then
+    -- By the time the cast succeeds the icon already shows the button after it.
+    sentShown = frame and frame:IsShown() and frame.current or nil
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()
     UpdateSwipe()
