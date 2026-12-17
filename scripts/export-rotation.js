@@ -177,6 +177,10 @@ function resolveId(id, spec, lineSpell, unknown) {
   if (id === 'fight_remains' || id === 'time_to_die' || id === 'time_to_die.remains' || id === 'target.time_to_die') return ['num', 9999];
   if (p[0] === 'fight_style') return ['num', 0];
 
+  // Kill Command uses up every summon that is ready (consume_howl_of_the_pack_leader in
+  // sc_hunter.cpp), so right after one there is none. Otherwise the client does not say.
+  if (id === 'howl_summon.ready') return ['and', ['not', ['prev', 1, 'kill_command']], unk()];
+
   if (p[0] === 'talent' && p.length === 2) {
     if (!(p[1] in spec.talents)) throw new Error(`Unknown talent "${p[1]}" — add its spell ID to SPECS.talents`);
     return ['talent', spec.talents[p[1]]];
