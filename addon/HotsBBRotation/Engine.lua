@@ -214,9 +214,12 @@ local function walk(rules, listName, env, state, certain, depth)
     else
       -- The list certainly does not want Blizzard's spell on this line.
       if t == false and line.spell == state.blizzard then state.rejected = true end
-      -- Wanted for certain and only short of focus: worth waiting for if nothing else fits.
-      if t == true and certain and not state.short and env.shortOfPower and env.shortOfPower(line.spell) then
-        state.short = line
+      -- Wanted (for certain, or Blizzard says so) and only short of focus: worth waiting
+      -- for if nothing else fits.
+      local sure = t == true and certain
+      if (sure or t ~= false and line.spell == state.blizzard) and not state.short
+        and env.shortOfPower and env.shortOfPower(line.spell) then
+        state.short, state.shortSource = line, sure and "sim" or "agree"
       end
       if state.trace then
         state.trace[#state.trace + 1] = { line = line, verdict = t == false and "false" or "not castable" }
@@ -240,7 +243,7 @@ function Engine.Recommend(rules, env, opts)
     -- list ruled the spell out for certain (say, Wild Thrash while Beast Cleave is still
     -- up), do not fall back to it: show the first line that might apply instead.
     if state.short then
-      result = { spell = state.short.spell, line = state.short, source = "sim", short = true }
+      result = { spell = state.short.spell, line = state.short, source = state.shortSource, short = true }
     elseif state.rejected and state.maybe then
       result = { spell = state.maybe.spell, line = state.maybe, source = "maybe" }
     elseif env.blizzard then

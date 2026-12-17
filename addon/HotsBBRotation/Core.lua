@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #11"
+local BUILD = "2026-12-16 #12"
 
 local DEFAULTS = {
   enabled = true,
@@ -58,6 +58,7 @@ local countReadable = true -- false when the client would not say which nameplat
 local GCD_SPELL = 61304  -- Blizzard's dummy spell that carries the global cooldown
 local onGCD = {}         -- [spellID] = isOnGCD as of the last SPELL_UPDATE_COOLDOWN
 local flagsAt = 0        -- when that was
+local heldShort = {}     -- [spellID] = true: short of focus earlier in this GCD (see ShortOfPower)
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
 
@@ -285,6 +286,7 @@ local function OnPlayerCast(spellID)
   local now = GetTime()
   lastCast[token] = now
   lastPressAt = now
+  wipe(heldShort) -- whatever was short before this cast paid or brought focus is out of date
   CountChargeSpent(token)
   local press = { token = token, at = now }
   table.insert(history, 1, press)
@@ -581,7 +583,8 @@ end
 -- trickling in would otherwise swap the icon just before the press. If no press follows,
 -- that ends SHORT_HOLD after the GCD.
 local SHORT_HOLD = 0.5
-local heldShort, heldGCDEnd = {}, 0
+local SHORT_SETTLE = 0.15 -- after a cast is confirmed, before its focus cost and gains have arrived
+local heldGCDEnd = 0
 local function ShortOfPower(id)
   local now, left = GetTime(), (GCDLeft())
   if left > 0 then
@@ -592,7 +595,7 @@ local function ShortOfPower(id)
   end
   local usable, short = C_Spell.IsSpellUsable(id)
   if plain(usable) == false and plain(short) == true then
-    if left > 0 then heldShort[id] = true end
+    if left > 0 and (not lastPressAt or now - lastPressAt > SHORT_SETTLE) then heldShort[id] = true end
     return true
   end
   return heldShort[id] == true
