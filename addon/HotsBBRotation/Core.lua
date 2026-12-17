@@ -239,6 +239,7 @@ local CLEAVE_RADIUS = 10
 local PET_COUNT_HOLD = 3 -- seconds to keep the last count while the pet runs to a new target
 local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
 local petCount, petCountAt, petCountMode
+local petCheckWorks = false -- the pet range check has given a usable answer this session
 
 local function ScanPetAttacks()
   petAttacks = {}
@@ -289,7 +290,12 @@ local function AutoCountEnemies(visit)
   if not gotAttack then attack = nil end
   local ok = pcall(function()
     local unreadable = false
-    local lookalike = NeutralLookalikeName()
+    if attack then petCheckWorks = true end
+    -- Unflagged lookalikes may be dummies across the room. Like any unpulled mob they do not
+    -- count before the fight; during it they need the pet's range check to vouch for them,
+    -- unless that check has never worked here and the name is all there is to go on.
+    local lookalike = plain(UnitAffectingCombat("player")) and (attack or not petCheckWorks)
+      and NeutralLookalikeName() or nil
     for i = 1, 40 do
       local unit = "nameplate" .. i
       if plain(UnitExists(unit)) then
@@ -698,7 +704,7 @@ local function BuildWhy()
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
   Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
-  Add("counting: " .. tostring(petCountMode))
+  Add("counting: " .. tostring(petCountMode) .. "; pet range check has worked this session: " .. (petCheckWorks and "yes" or "no"))
   for _, a in ipairs(petAttacks or {}) do
     Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
   end
