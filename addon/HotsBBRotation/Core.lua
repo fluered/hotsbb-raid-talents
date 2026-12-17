@@ -55,6 +55,7 @@ local countReadable = true -- false when the client would not say which nameplat
 
 local GCD_SPELL = 61304  -- Blizzard's dummy spell that carries the global cooldown
 local onGCD = {}         -- [spellID] = isOnGCD as of the last SPELL_UPDATE_COOLDOWN
+local flagsAt = 0        -- when that was
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
 
@@ -195,7 +196,16 @@ local function RechargeTime(token)
   return duration
 end
 
+local ReadCooldown, GCDLeft, GCDRunning
 local CHARGE_GRACE = 0.3
+
+-- When the client last really said a spell is on cooldown. During a GCD that is the last
+-- SPELL_UPDATE_COOLDOWN, which does not fire when a cooldown simply runs out: a spell that
+-- comes back mid-GCD keeps reading as down until the GCD ends.
+local function DownSeenAt()
+  return GCDRunning() and flagsAt or GetTime()
+end
+
 local function SyncCharges(token, depleted, recharging, max)
   local duration = RechargeTime(token)
   if not max or max < 2 or not duration then return nil end
@@ -221,16 +231,17 @@ local function SyncCharges(token, depleted, recharging, max)
   if depleted and c.count > 0 then
     c.count, c.spentAt = 0, now
   elseif not depleted and c.count == 0 then
-    c.count, c.start = 1, now -- seen coming back: the next recharge starts here, estimate or not
+    -- Seen coming back: the next recharge started when this one was due, as far as that fits
+    -- between the last time it was seen down and now.
+    c.count, c.start = 1, math.min(now, math.max(c.start + duration, c.downAt or now))
   end
-  -- Should be back by now and is not (the flags above would have said so): after a moment's
-  -- grace, stop predicting until it is.
-  c.overdue = now > c.start + duration + CHARGE_GRACE
+  if depleted then c.downAt = DownSeenAt() end
+  -- Should be back and was seen still down after that: stop predicting until it is.
+  c.overdue = (depleted and c.downAt or now) > c.start + duration + CHARGE_GRACE
   return c, duration
 end
 
 -- Every spell, every time: a change nobody looked at would be dated wrong later.
-local ReadCooldown, GCDLeft
 local function SyncAllCharges()
   if not rules then return end
   for token, ids in pairs(rules.spells) do
@@ -247,6 +258,12 @@ local function CountChargeSpent(token)
       c.spentAt = nil -- already taken off when the client's flags changed
     else
       if not c.start then c.start = now end
+      local due = c.start + (c.duration or 0)
+      if c.count == 0 and due - now < 0.5 then
+        -- Pressed the moment it came back, before that was seen: the next recharge has
+        -- been running since then. (Due much later means a reset, which keeps the progress.)
+        c.start = math.min(now, due)
+      end
       c.count = math.max(0, c.count - 1)
     end
   end
@@ -297,6 +314,7 @@ end
 -- handled, so it is recorded there instead of being read whenever the icon refreshes.
 local function RecordGCDFlags()
   if not rules then return end
+  flagsAt = GetTime()
   for _, ids in pairs(rules.spells) do
     for _, id in ipairs(ids) do
       local cd = C_Spell.GetSpellCooldown(id)
@@ -306,7 +324,7 @@ local function RecordGCDFlags()
 end
 
 -- true / false, or nil when the client does not answer.
-local function GCDRunning()
+function GCDRunning()
   local cd = C_Spell.GetSpellCooldown(GCD_SPELL)
   return cd and plain(cd.isActive)
 end
@@ -402,9 +420,8 @@ local function ExactCooldown(token, id)
   if depleted and not exact.remains and model and cast then
     local length = snapshot[token] and snapshot[token].duration
     if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
-    local left = length and cast + length - GetTime()
-    if left and left > -CHARGE_GRACE then
-      left = math.max(0, left - wait)
+    if length and DownSeenAt() < cast + length + CHARGE_GRACE then
+      local left = math.max(0, cast + length - GetTime() - wait)
       if left <= QUEUE_SLACK then left = 0 end
       exact.estimated, exact.remains, exact.ready = true, left, left == 0
     end
@@ -887,7 +904,7 @@ local function Refresh()
     local id = token and rules.spells[token][1]
     table.insert(shownLog, 1, { token = token, source = source, targets = frame.current.targets, since = GetTime(),
       target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
-      ready = id and not ReadCooldown(id) })
+      ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt })
     shownLog[61] = nil
   end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
@@ -1054,9 +1071,9 @@ local function BuildWhy()
   Add("")
   Add("Icon changes, newest first:")
   for _, c in ipairs(shownLog) do
-    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s"):format(GetTime() - c.since,
+    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s; cooldowns last reported %.1fs before"):format(GetTime() - c.since,
       c.token or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
-      c.ready and "ready" or "predicted, not ready yet"))
+      c.ready and "ready" or "predicted, not ready yet", c.flagsAge))
   end
   Add("")
   Add("Nameplates:")
