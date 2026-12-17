@@ -231,10 +231,62 @@ local function ReadNameplate(unit, lookalike)
   return info
 end
 
+-- Beast Cleave and Wild Thrash hit within 10 yards of the pet, so a mob elsewhere in the
+-- fight is not a cleave target. No distance is readable, but "is this unit in range of my
+-- pet's short-range attack" is. Claw, Bite and Smack reach 5 yards, so a mob at the edge of
+-- the cleave can be missed; the longest pet attack up to 10 yards is preferred.
+local CLEAVE_RADIUS = 10
+local PET_COUNT_HOLD = 3 -- seconds to keep the last count while the pet runs to a new target
+local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
+local petCount, petCountAt, petCountMode
+
+local function ScanPetAttacks()
+  petAttacks = {}
+  local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+  local book = C_SpellBook
+  if not (bank and book and book.HasPetSpells and book.GetSpellBookItemInfo and book.IsSpellBookItemInRange) then return end
+  local onBar = C_ActionBar and C_ActionBar.IsActionInRange or IsActionInRange
+  for index = 1, plain((book.HasPetSpells())) or 0 do
+    local item = book.GetSpellBookItemInfo(index, bank)
+    local id = item and not plain(item.isPassive) and plain(item.spellID)
+    local info = id and C_Spell.GetSpellInfo(id)
+    local range = info and plain(info.maxRange)
+    if range and range > 0 and range <= CLEAVE_RADIUS then
+      local name = SpellName(id) or tostring(id)
+      petAttacks[#petAttacks + 1] = { name = name .. " (pet spellbook)", range = range,
+        check = function(unit) return plain(book.IsSpellBookItemInRange(index, bank, unit)) end }
+      local slots = onBar and C_ActionBar and C_ActionBar.FindSpellActionButtons and C_ActionBar.FindSpellActionButtons(id)
+      for _, slot in ipairs(slots or {}) do
+        petAttacks[#petAttacks + 1] = { name = name .. " (action bar)", range = range,
+          check = function(unit) return plain(onBar(slot, unit)) end }
+      end
+    end
+  end
+  table.sort(petAttacks, function(a, b)
+    if a.range ~= b.range then return a.range > b.range end
+    return a.name < b.name
+  end)
+end
+
+-- The pet attack to measure with, or nil. One is trusted only while it says the current
+-- target is in range: that proves the check works at all, and that the pet has arrived.
+local function PetRangeCheck()
+  if not plain(UnitExists("pet")) or plain(UnitIsDead("pet")) then return nil end
+  if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
+  if not petAttacks then ScanPetAttacks() end
+  for _, attack in ipairs(petAttacks) do
+    if attack.check("target") == true then return attack end
+  end
+  return nil
+end
+
 -- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
 -- visit(unit, info) is called for every nameplate, for the /hbr why report.
 local function AutoCountEnemies(visit)
   local n = 0
+  local mode = "every nameplate in the fight"
+  local gotAttack, attack = pcall(PetRangeCheck)
+  if not gotAttack then attack = nil end
   local ok = pcall(function()
     local unreadable = false
     local lookalike = NeutralLookalikeName()
@@ -243,6 +295,11 @@ local function AutoCountEnemies(visit)
       if plain(UnitExists(unit)) then
         local info = ReadNameplate(unit, lookalike)
         if info.unreadable then unreadable = true end
+        if attack then
+          info.nearPet = attack.check(unit)
+          -- nil is "could not check", not "far away".
+          if info.nearPet == false then info.counted = false end
+        end
         if info.counted then n = n + 1 end
         if visit then visit(unit, info) end
       end
@@ -250,7 +307,15 @@ local function AutoCountEnemies(visit)
     countReadable = not unreadable
   end)
   if not ok then countReadable = false end
-  if not ok or n < 1 then return 1 end
+  if not ok or n < 1 then n = 1 end
+  local now = GetTime()
+  if attack and ok then
+    petCount, petCountAt = n, now
+    mode = "near the pet, by " .. attack.name
+  elseif petCount and now - petCountAt < PET_COUNT_HOLD and plain(UnitExists("pet")) then
+    n, mode = petCount, "near the pet, held while it changes target"
+  end
+  petCountMode = mode
   return n
 end
 
@@ -449,7 +514,9 @@ local function EnemyLabel()
   if type(db.enemies) == "number" then
     return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
   end
-  return "auto: " .. CountEnemies() .. (countReadable and "" or "?")
+  local n = CountEnemies()
+  local nearPet = petCountMode and petCountMode:find("^near") and " near pet" or ""
+  return "auto: " .. n .. (countReadable and "" or "?") .. nearPet
 end
 
 local function ShouldShow()
@@ -625,12 +692,17 @@ local function BuildWhy()
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
   local plates = {}
   local auto = AutoCountEnemies(function(unit, p)
-    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s"):format(
+    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s nearPet=%s"):format(
       unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
-      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike))
+      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike), tostring(p.nearPet))
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
   Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
+  Add("counting: " .. tostring(petCountMode))
+  for _, a in ipairs(petAttacks or {}) do
+    Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
+  end
+  if not petAttacks or #petAttacks == 0 then Add("  no short-range pet attack found to measure with") end
   Add("")
   Add("Nameplates:")
   if #plates == 0 then Add("  none") end
@@ -783,6 +855,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
     events:RegisterEvent("UPDATE_BINDINGS")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterUnitEvent("UNIT_PET", "player")
     SLASH_HOTSBBROTATION1 = "/hbr"
     SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
     SlashCmdList.HOTSBBROTATION = Slash
@@ -790,6 +863,9 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     OnPlayerCast(arg3)
   elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
     wipe(keybindCache)
+    petAttacks = nil
+  elseif event == "UNIT_PET" then
+    petAttacks, petCount = nil, nil
   elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
     if event == "PLAYER_SPECIALIZATION_CHANGED" and arg1 and arg1 ~= "player" then return end
     if not frame then CreateIcon() end
@@ -802,6 +878,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
   elseif event == "UNIT_SPELL_HASTE" then
     if arg1 == "player" then SnapshotSpells() end
   else -- talents or spellbook changed
+    petAttacks = nil
     RefreshTalents()
     BuildSpellMaps()
     SnapshotSpells()

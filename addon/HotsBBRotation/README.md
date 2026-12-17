@@ -59,6 +59,9 @@ is an expectation, not a result.
   cleave range too. Shift-right-click the unlocked icon or `/hbr targets 1|2|3|…|auto` to pin it.
   Outside instances, neutral mobs with your target's name count even when not flagged in
   combat, because training dummies drop that flag on and off.
+  Once the pet is on your target, only mobs near the pet count (`auto: 1 near pet`), since
+  Beast Cleave and Wild Thrash hit within 10 yards of it. That is measured with the pet's own
+  short-range attack (5 yards for Claw, Bite and Smack), so a widely spread pack can read low.
 - The target count is always shown under the icon (`auto: 3`, `1 target (set)`; a `?` means
   the client would not say which nameplates are hostile or in combat, so all are counted).
   With one target the single-target list is used, which never asks for Wild Thrash.
