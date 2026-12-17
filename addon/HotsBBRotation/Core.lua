@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #8"
+local BUILD = "2026-12-16 #9"
 
 local DEFAULTS = {
   enabled = true,
@@ -576,6 +576,12 @@ local function CleaveLeftAtNextPress()
   return math.max(0, buff.duration - (GetTime() - start) - (GCDLeft()))
 end
 
+-- How much focus there is stays hidden; that a spell is unusable for lack of it does not.
+local function ShortOfPower(id)
+  local usable, short = C_Spell.IsSpellUsable(id)
+  return plain(usable) == false and plain(short) == true
+end
+
 -- cleaveEnding: treat Beast Cleave as already gone (see Evaluate).
 local function BuildEnv(blizzardToken, cleaveEnding)
   local now = GetTime()
@@ -636,6 +642,14 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     return 0, 0
   end
 
+  -- Off cooldown for the next press, but there is not enough focus for it right now.
+  function env.shortOfPower(token)
+    for _, id in ipairs(rules.spells[token] or {}) do
+      if ShortOfPower(id) and (not ReadCooldown(id) or ExactCooldown(token, id).ready) then return true end
+    end
+    return false
+  end
+
   function env.castable(token)
     for _, id in ipairs(rules.spells[token] or {}) do
       if plain(C_Spell.IsSpellUsable(id)) then
@@ -678,7 +692,7 @@ local function Evaluate(wantTrace)
   local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
   if blizzardToken and (noTarget or SomethingComingBack()) then
     result, trace = Engine.Recommend(rules, BuildEnv(nil), { trace = wantTrace })
-    if result and result.source ~= "sim" then result = nil end
+    if result and (result.source ~= "sim" or result.short) then result = nil end
   end
   if not result then
     result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
@@ -907,9 +921,15 @@ local function Refresh()
     local target = "no target"
     if plain(UnitExists("target")) then target = plain(UnitIsDead("target")) and "target dead" or "target alive" end
     local id = token and rules.spells[token][1]
+    local short = {}
+    for name, ids in pairs(rules and rules.spells or {}) do
+      if ShortOfPower(ids[1]) then short[#short + 1] = name end
+    end
+    table.sort(short)
     table.insert(shownLog, 1, { label = label, source = source, targets = frame.current.targets, since = GetTime(),
       target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
-      ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt })
+      ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt,
+      short = #short > 0 and "; not enough focus for " .. table.concat(short, ", ") or "" })
     shownLog[61] = nil
   else
     shownLog[1].source = source -- same spell, but maybe for another reason by now
@@ -1079,9 +1099,9 @@ local function BuildWhy()
   Add("")
   Add("Icon changes, newest first:")
   for _, c in ipairs(shownLog) do
-    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s; cooldowns last reported %.1fs before"):format(GetTime() - c.since,
+    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s; cooldowns last reported %.1fs before%s"):format(GetTime() - c.since,
       c.label or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
-      c.ready and "ready" or "predicted, not ready yet", c.flagsAge))
+      c.ready and "ready" or "predicted, not ready yet", c.flagsAge, c.short))
   end
   Add("")
   Add("Nameplates:")
