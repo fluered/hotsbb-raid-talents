@@ -672,7 +672,9 @@ local function Evaluate(wantTrace)
   -- priority list has no opinion on that and nothing in it would work anyway.
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
   local result, trace
-  if blizzardToken and SomethingComingBack() then
+  -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
+  local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
+  if blizzardToken and (noTarget or SomethingComingBack()) then
     result, trace = Engine.Recommend(rules, BuildEnv(nil), { trace = wantTrace })
     if result and result.source ~= "sim" then result = nil end
   end

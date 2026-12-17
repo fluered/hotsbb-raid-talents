@@ -59,11 +59,12 @@ const SPECS = [
     // Cooldowns nothing shortens or resets mid-fight (no cooldowns.<x>->adjust/reset in
     // sc_hunter.cpp), so time since my own cast pins down what is left. 'fixed': exactly
     // base minus elapsed. 'hasted': the base may shrink with haste the addon cannot read
-    // in combat, so what is left is a range, not a point.
+    // in combat, so what is left is a range, not a point. Wild Thrash is fixed: the client
+    // reported exactly 8.0s in all at about 18% haste.
     // `base` is the spell's cooldown in seconds from sc_spell_data.inc, used when the client
     // will not report one.
     // `cut` is a talent that takes a flat amount off the base (The Beast Within).
-    cooldownModel: { bestial_wrath: { model: 'fixed', base: 90, cut: { talent: 231548, seconds: 60 } }, wild_thrash: { model: 'hasted', base: 8 } },
+    cooldownModel: { bestial_wrath: { model: 'fixed', base: 90, cut: { talent: 231548, seconds: 60 } }, wild_thrash: { model: 'fixed', base: 8 } },
     // Seconds one cast takes off another spell's recharge (cooldowns.<x>->adjust in
     // sc_hunter.cpp), for counting charges the client hides. Random resets and per-tick
     // reductions are left out: missing one only makes the estimate late.

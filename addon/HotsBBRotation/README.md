@@ -4,8 +4,8 @@ A next-cast icon for **Beast Mastery Hunter**. It follows SimulationCraft's defa
 list where the game lets an addon see enough to be sure, and Blizzard's Assisted Combat
 suggestion everywhere else. `/hbr` lists the commands.
 
-Status: first version. The rule engine is tested outside the game (below); the in-game side
-has **not been run in a real client yet**.
+Status: first version. The rule engine is tested outside the game (below). Tried in game on
+training dummies and dungeon packs, not yet in a raid or checked under Bloodlust.
 
 ## Why it is not a full priority-list evaluator
 

@@ -15,7 +15,7 @@ HotsBBRotationRules = {
       black_arrow = { 466930 },
       wailing_arrow = { 392060 },
     },
-    cooldownModel = { bestial_wrath = { model = "fixed", base = 90, cut = { talent = 231548, seconds = 60 } }, wild_thrash = { model = "hasted", base = 8 } },
+    cooldownModel = { bestial_wrath = { model = "fixed", base = 90, cut = { talent = 231548, seconds = 60 } }, wild_thrash = { model = "fixed", base = 8 } },
     rechargeCuts = {
       { cast = "cobra_shot", spell = "kill_command", seconds = 1 },
       { cast = "cobra_shot", spell = "barbed_shot", seconds = 2, talent = 469880 },
