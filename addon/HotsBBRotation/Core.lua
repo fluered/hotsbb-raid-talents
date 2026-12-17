@@ -450,6 +450,7 @@ local CLEAVE_RADIUS = 10
 local PET_COUNT_HOLD = 3 -- seconds to keep the last count while the pet runs to a new target
 local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
 local petCount, petCountAt, petCountMode
+local nearPetAt = {}       -- [nameplate unit] = when the pet last had it in reach
 local petCheckWorks = false -- the pet range check has given a usable answer this session
 
 local function ScanPetAttacks()
@@ -502,10 +503,10 @@ local function AutoCountEnemies(visit)
   local ok = pcall(function()
     local unreadable = false
     if attack then petCheckWorks = true end
-    -- Unflagged lookalikes may be dummies across the room. Like any unpulled mob they do not
-    -- count before the fight; during it they need the pet's range check to vouch for them,
-    -- unless that check has never worked here and the name is all there is to go on.
-    local lookalike = plain(UnitAffectingCombat("player")) and (attack or not petCheckWorks)
+    -- Unflagged lookalikes may be dummies across the room, so the pet's range check has to
+    -- vouch for them. Where that check has never worked the name is all there is to go on,
+    -- and then only during a fight.
+    local lookalike = (attack or not petCheckWorks and plain(UnitAffectingCombat("player")))
       and NeutralLookalikeName() or nil
     for i = 1, 40 do
       local unit = "nameplate" .. i
@@ -515,7 +516,14 @@ local function AutoCountEnemies(visit)
         if attack then
           info.nearPet = attack.check(unit)
           -- nil is "could not check", not "far away".
-          if info.nearPet == false then info.counted = false end
+          -- The attack reaches half as far as the cleave and the pet moves around in a pack,
+          -- so a mob that was in reach a moment ago still counts.
+          if info.nearPet then
+            nearPetAt[unit] = GetTime()
+          elseif info.nearPet == false then
+            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < PET_COUNT_HOLD
+            if not info.recently then info.counted = false end
+          end
         end
         if info.counted then n = n + 1 end
         if visit then visit(unit, info) end
@@ -1014,7 +1022,8 @@ local function BuildWhy()
   local auto = AutoCountEnemies(function(unit, p)
     plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s nearPet=%s"):format(
       unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
-      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike), tostring(p.nearPet))
+      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike),
+      p.recently and "a moment ago" or tostring(p.nearPet))
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
   local gcdLeft, exact = GCDLeft()
@@ -1200,6 +1209,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
     events:RegisterEvent("UPDATE_BINDINGS")
+    events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
@@ -1215,8 +1225,11 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
   elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
     wipe(keybindCache)
     petAttacks = nil
+  elseif event == "NAME_PLATE_UNIT_REMOVED" then
+    if arg1 then nearPetAt[arg1] = nil end -- the token goes to another mob next
   elseif event == "UNIT_PET" then
     petAttacks, petCount = nil, nil
+    wipe(nearPetAt)
   elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
     if event == "PLAYER_SPECIALIZATION_CHANGED" and arg1 and arg1 ~= "player" then return end
     if not frame then CreateIcon() end
