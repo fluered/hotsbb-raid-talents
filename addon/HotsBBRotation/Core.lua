@@ -20,6 +20,8 @@ _G.HotsBBRotation = HBR
 
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
+-- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
+local BUILD = "2026-12-16 #8"
 
 local DEFAULTS = {
   enabled = true,
@@ -909,6 +911,8 @@ local function Refresh()
       target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
       ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt })
     shownLog[61] = nil
+  else
+    shownLog[1].source = source -- same spell, but maybe for another reason by now
   end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
 end
@@ -1036,6 +1040,7 @@ end
 local function BuildWhy()
   local out = {}
   local function Add(text) out[#out + 1] = text end
+  Add("addon version: " .. BUILD)
   if not rules then Add("No rules for this spec (Beast Mastery only for now).") return out end
   Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
   if lastError then Add("last evaluation error: " .. lastError) end
