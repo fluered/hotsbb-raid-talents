@@ -56,11 +56,13 @@ is an expectation, not a result.
 - Drag the icon into place, then `/hbr lock` (locked = click-through, shown only in combat
   or with an attackable target).
 - Target count: automatic from hostile nameplates in combat, which counts mobs out of
-  cleave range too. Right-click the unlocked icon or `/hbr targets 1|2|3|…|auto` to pin it.
+  cleave range too. Shift-right-click the unlocked icon or `/hbr targets 1|2|3|…|auto` to pin it.
+  Outside instances, neutral mobs with your target's name count even when not flagged in
+  combat, because training dummies drop that flag on and off.
 - The target count is always shown under the icon (`auto: 3`, `1 target (set)`; a `?` means
   the client would not say which nameplates are hostile or in combat, so all are counted).
   With one target the single-target list is used, which never asks for Wild Thrash.
-- `/hbr why` prints the lines considered, which one was chosen, and what the addon believes
+- `/hbr why` opens a window with text you can copy: the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =
   Shift-2, `M4` = mouse button 4, `WU` = wheel up). It is found through the action bar slot

@@ -201,23 +201,50 @@ local function ReadCooldown(id)
   return depleted, recharging or depleted, maxCharges
 end
 
-local function CountEnemies()
-  if type(db.enemies) == "number" then return db.enemies end
+-- Training dummies only carry the in-combat flag on and off, so the flag alone makes the count
+-- jump around (and stay at 1 until something cleaves them). Outside instances, neutral mobs
+-- that share the target's name count without it. Neutral only: hostile neighbours that are
+-- not fighting are packs nobody pulled.
+local function NeutralLookalikeName()
+  if IsInInstance and IsInInstance() then return nil end
+  if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
+  if plain(UnitReaction("target", "player")) ~= 4 then return nil end
+  return plain((UnitName("target")))
+end
+
+-- One nameplate: is it counted, and what the client said about it (nil = would not say).
+local function ReadNameplate(unit, lookalike)
+  local info = {
+    hostile = plain(UnitCanAttack("player", unit)),
+    fighting = plain(UnitAffectingCombat(unit)),
+    dead = plain(UnitIsDead(unit)),
+    reaction = plain(UnitReaction(unit, "player")),
+    name = plain((UnitName(unit))),
+  }
+  info.lookalike = lookalike ~= nil and info.reaction == 4 and info.name == lookalike
+  -- A flag the client will not reveal (nil) is not a "no": count the unit rather than
+  -- quietly collapsing to one target, which would switch the whole rotation to the
+  -- single-target list. The label shows a "?" while that is happening.
+  info.counted = info.hostile ~= false and info.dead ~= true
+    and (info.fighting ~= false or info.lookalike)
+  info.unreadable = info.hostile == nil or info.fighting == nil
+  return info
+end
+
+-- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
+-- visit(unit, info) is called for every nameplate, for the /hbr why report.
+local function AutoCountEnemies(visit)
   local n = 0
   local ok = pcall(function()
-    -- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
-    -- A flag the client will not reveal (nil) is not a "no": count the unit rather than
-    -- quietly collapsing to one target, which would switch the whole rotation to the
-    -- single-target list. The label shows a "?" while that is happening.
     local unreadable = false
+    local lookalike = NeutralLookalikeName()
     for i = 1, 40 do
       local unit = "nameplate" .. i
       if plain(UnitExists(unit)) then
-        local hostile = plain(UnitCanAttack("player", unit))
-        local fighting = plain(UnitAffectingCombat(unit))
-        local dead = plain(UnitIsDead(unit))
-        if hostile == nil or fighting == nil then unreadable = true end
-        if hostile ~= false and fighting ~= false and dead ~= true then n = n + 1 end
+        local info = ReadNameplate(unit, lookalike)
+        if info.unreadable then unreadable = true end
+        if info.counted then n = n + 1 end
+        if visit then visit(unit, info) end
       end
     end
     countReadable = not unreadable
@@ -225,6 +252,11 @@ local function CountEnemies()
   if not ok then countReadable = false end
   if not ok or n < 1 then return 1 end
   return n
+end
+
+local function CountEnemies()
+  if type(db.enemies) == "number" then return db.enemies end
+  return AutoCountEnemies()
 end
 
 local function BuildEnv(blizzardToken)
@@ -487,7 +519,7 @@ local function ShowTooltip(self)
     end
   end
   GameTooltip:AddLine("Targets: " .. EnemyLabel(), 0.8, 0.8, 0.8)
-  GameTooltip:AddLine("Drag to move. Right-click: target count. /hbr lock when placed.", 0.6, 0.6, 0.6, true)
+  GameTooltip:AddLine("Drag to move. Shift-right-click: target count. /hbr lock when placed.", 0.6, 0.6, 0.6, true)
   GameTooltip:Show()
 end
 
@@ -496,7 +528,7 @@ local function CycleEnemies()
   local at = 1
   for i, v in ipairs(ENEMY_CYCLE) do if v == db.enemies then at = i end end
   db.enemies = ENEMY_CYCLE[at % #ENEMY_CYCLE + 1]
-  Print("target count: " .. (db.enemies == "auto" and "automatic" or (db.enemies .. " (fixed)")) .. ". Right-click the icon or /hbr targets auto to change.")
+  Print("target count: " .. (db.enemies == "auto" and "automatic" or (db.enemies .. " (fixed)")) .. ". Shift-right-click the icon or /hbr targets auto to change.")
   Refresh()
 end
 
@@ -520,7 +552,11 @@ local function CreateIcon()
     local point, _, relPoint, x, y = self:GetPoint(1)
     db.point = { point, relPoint, x, y }
   end)
-  frame:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then CycleEnemies() end end)
+  -- Shift is required: a plain right-click is also how the camera is turned, and pinning the
+  -- count by accident silently switches the rotation to the single-target list.
+  frame:SetScript("OnMouseUp", function(_, button)
+    if button == "RightButton" and IsShiftKeyDown() then CycleEnemies() end
+  end)
   frame:SetScript("OnEnter", ShowTooltip)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -576,30 +612,123 @@ end
 
 -- ── Slash commands ───────────────────────────────────────────────────────────
 
-local function PrintWhy()
-  if not rules then Print("no rules for this spec (Beast Mastery only for now).") return end
-  if lastError then Print("last evaluation error: " .. lastError) end
+-- The /hbr why report as plain text, one entry per line.
+local function BuildWhy()
+  local out = {}
+  local function Add(text) out[#out + 1] = text end
+  if not rules then Add("No rules for this spec (Beast Mastery only for now).") return out end
+  Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
+  if lastError then Add("last evaluation error: " .. lastError) end
   local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
-  if not ok then Print("evaluation error: " .. tostring(spellID)) return end
-  Print(("showing %s — %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
-  Print("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing") .. "; targets " .. EnemyLabel())
-  for _, step in ipairs(trace or {}) do
-    print(("  |cff999999%s|r  %s"):format(step.verdict, step.line.raw))
-  end
-  if line then print("  |cff4de666chosen|r  " .. line.raw) end
-  print("  keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
+  if not ok then Add("evaluation error: " .. tostring(spellID)) return out end
+  Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
+  Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
+  local plates = {}
+  local auto = AutoCountEnemies(function(unit, p)
+    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s"):format(
+      unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
+      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike))
+  end)
+  Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
+  Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
+  Add("")
+  Add("Nameplates:")
+  if #plates == 0 then Add("  none") end
+  for _, text in ipairs(plates) do Add(text) end
+  Add("")
+  Add("Rules considered:")
+  for _, step in ipairs(trace or {}) do Add(("  %s  %s"):format(step.verdict, step.line.raw)) end
+  if line then Add("  chosen  " .. line.raw) end
   -- What the addon believes about each spell and buff, for diagnosing a wrong pick.
   local now = GetTime()
-  for token, ids in pairs(rules.spells) do
-    local depleted, recharging = ReadCooldown(ids[1])
-    print(("  %s: usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token,
-      tostring(plain(C_Spell.IsSpellUsable(ids[1]))), tostring(depleted), tostring(recharging),
+  local function SortedKeys(t)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = k end
+    table.sort(keys)
+    return keys
+  end
+  Add("")
+  Add("Spells:")
+  for _, token in ipairs(SortedKeys(rules.spells)) do
+    local id = rules.spells[token][1]
+    local depleted, recharging = ReadCooldown(id)
+    Add(("  %s: usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token,
+      tostring(plain(C_Spell.IsSpellUsable(id))), tostring(depleted), tostring(recharging),
       lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
   end
-  for name, buff in pairs(rules.buffs) do
+  Add("")
+  Add("Buffs:")
+  for _, name in ipairs(SortedKeys(rules.buffs)) do
+    local buff = rules.buffs[name]
     local talented = not buff.talent or HasTalent(buff.talent)
     local left = buffStart[name] and (buff.duration - (now - buffStart[name])) or 0
-    print(("  buff %s: %s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer"))
+    Add(("  %s: %s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer"))
+  end
+  return out
+end
+
+local whyFrame
+local function CreateWhyFrame()
+  local f = CreateFrame("Frame", "HotsBBRotationWhyFrame", UIParent)
+  f:SetSize(640, 460)
+  f:SetPoint("CENTER")
+  f:SetFrameStrata("DIALOG")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  f:Hide()
+  tinsert(UISpecialFrames, "HotsBBRotationWhyFrame") -- Escape closes it
+
+  local bg = f:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
+
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 12, -12)
+  title:SetText("HotsBB Rotation: why this spell")
+  local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  hint:SetPoint("BOTTOMLEFT", 12, 10)
+  hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. /hbr why again refreshes.")
+  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", 0, 0)
+
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 12, -36)
+  scroll:SetPoint("BOTTOMRIGHT", -32, 30)
+  local box = CreateFrame("EditBox", nil, scroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetFontObject("ChatFontNormal")
+  box:SetWidth(590)
+  box:SetScript("OnEscapePressed", function() f:Hide() end)
+  box:SetScript("OnMouseUp", function(self) self:SetFocus() self:HighlightText() end)
+  -- Read-only: put the report back if a key press replaced the selection.
+  box:SetScript("OnTextChanged", function(self, userInput)
+    if userInput then self:SetText(f.report or "") self:HighlightText() end
+  end)
+  scroll:SetScrollChild(box)
+  f.box, f.scroll = box, scroll
+  return f
+end
+
+local function ShowWhy()
+  whyFrame = whyFrame or CreateWhyFrame()
+  -- "|" starts an escape code in WoW text, and the priority list uses it for "or".
+  -- Spelled out, it displays and copies the same.
+  whyFrame.report = table.concat(BuildWhy(), "\n"):gsub("|", " or ")
+  whyFrame.box:SetText(whyFrame.report)
+  whyFrame.box:SetCursorPosition(0)
+  whyFrame.scroll:SetVerticalScroll(0)
+  whyFrame:Show()
+  -- Taking keyboard focus mid-fight would swallow ability keys, so only do it out of combat.
+  if InCombatLockdown() then
+    whyFrame.box:ClearFocus()
+  else
+    whyFrame.box:SetFocus()
+    whyFrame.box:HighlightText()
   end
 end
 
@@ -618,7 +747,7 @@ local function Slash(msg)
     if arg == "auto" then db.enemies = "auto"
     elseif tonumber(arg) then db.enemies = math.max(1, math.floor(tonumber(arg)))
     else Print("usage: /hbr targets auto | <number>") return end
-  elseif cmd == "why" then PrintWhy() return
+  elseif cmd == "why" then ShowWhy() return
   elseif cmd == "reset" then
     lastError, retryAt = nil, 0
     for k in pairs(db) do db[k] = nil end
