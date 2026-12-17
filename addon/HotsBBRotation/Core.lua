@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #12"
+local BUILD = "2026-12-16 #13"
 
 local DEFAULTS = {
   enabled = true,
@@ -598,6 +598,8 @@ local function ShortOfPower(id)
     if left > 0 and (not lastPressAt or now - lastPressAt > SHORT_SETTLE) then heldShort[id] = true end
     return true
   end
+  -- Already on the icon, waiting for this focus: holding it back now would cause the swap.
+  if frame and frame.current and frame.current.spellID == id then heldShort[id] = nil end
   return heldShort[id] == true
 end
 
