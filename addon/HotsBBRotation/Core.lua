@@ -292,7 +292,7 @@ local function OnPlayerCast(spellID)
   local began = left > 0 and now + left - (gcdLength or gcdMax) or now
   for _, shown in ipairs(shownLog) do
     if shown.since < began - 0.02 then
-      press.shown, press.source, press.targets = shown.token, shown.source, shown.targets
+      press.shown, press.source, press.targets = shown.label, shown.source, shown.targets
       press.shownFor = began - shown.since
       break
     end
@@ -900,11 +900,12 @@ local function Refresh()
   frame.current.targets = EnemyLabel()
   frame.label:SetText(frame.current.targets)
   local token = spellID and TokenFor(spellID)
-  if not shownLog[1] or shownLog[1].token ~= token then
+  local label = token or spellID and SpellName(spellID) -- Revive Pet and such have no token
+  if not shownLog[1] or shownLog[1].label ~= label then
     local target = "no target"
     if plain(UnitExists("target")) then target = plain(UnitIsDead("target")) and "target dead" or "target alive" end
     local id = token and rules.spells[token][1]
-    table.insert(shownLog, 1, { token = token, source = source, targets = frame.current.targets, since = GetTime(),
+    table.insert(shownLog, 1, { label = label, source = source, targets = frame.current.targets, since = GetTime(),
       target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
       ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt })
     shownLog[61] = nil
@@ -1074,7 +1075,7 @@ local function BuildWhy()
   Add("Icon changes, newest first:")
   for _, c in ipairs(shownLog) do
     Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s; cooldowns last reported %.1fs before"):format(GetTime() - c.since,
-      c.token or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
+      c.label or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
       c.ready and "ready" or "predicted, not ready yet", c.flagsAge))
   end
   Add("")
