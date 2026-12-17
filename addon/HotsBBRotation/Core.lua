@@ -40,6 +40,8 @@ local talents = {}     -- [spellID] = true for every talent taken
 local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
 local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
+local history = {}     -- my recent rotation casts for /hbr why, newest first
+local frame            -- the icon
 local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
@@ -154,6 +156,7 @@ local function LoadSpec()
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
   lastPressAt = nil
+  wipe(history)
   BuildSpellMaps()
   RefreshTalents()
   SnapshotSpells()
@@ -175,6 +178,10 @@ local function OnPlayerCast(spellID)
   local now = GetTime()
   lastCast[token] = now
   lastPressAt = now
+  local shown = frame and frame:IsShown() and frame.current
+  table.insert(history, 1, { token = token, at = now, shown = shown and shown.spellID and TokenFor(shown.spellID),
+    source = shown and shown.source, targets = shown and shown.targets })
+  history[16] = nil
   table.insert(prevGcd, 1, token)
   prevGcd[4] = nil
   for name, buff in pairs(rules.buffs) do
@@ -561,7 +568,6 @@ end
 
 -- ── Icon ─────────────────────────────────────────────────────────────────────
 
-local frame
 local SOURCE_COLOR = {
   sim = { 0.30, 0.90, 0.40 },      -- the priority list is certain
   agree = { 0.95, 0.80, 0.25 },    -- list unsure, Blizzard picked this line
@@ -608,7 +614,21 @@ local function UpdateSwipe()
   swipe:Clear()
 end
 
+-- What the client says about the GCD right after a press, kept for /hbr why.
+local function RecordGCD()
+  local press = history[1]
+  if not press or press.gcdEnd then return end
+  local running, age = GCDRunning(), GetTime() - press.at
+  if running and not press.gcdLeft then
+    press.gcdLeft, press.gcdExact = GCDLeft()
+    press.gcdAge = age
+  elseif running == false and press.gcdLeft then
+    press.gcdEnd = age
+  end
+end
+
 local function Refresh()
+  RecordGCD()
   if not frame then return end
   if not ShouldShow() then frame:Hide() return end
   if not frame:IsShown() then
@@ -654,7 +674,8 @@ local function Refresh()
   else
     frame.alt:Hide()
   end
-  frame.label:SetText(EnemyLabel())
+  frame.current.targets = EnemyLabel()
+  frame.label:SetText(frame.current.targets)
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
 end
 
@@ -803,6 +824,18 @@ local function BuildWhy()
     Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
   end
   if not petAttacks or #petAttacks == 0 then Add("  no short-range pet attack found to measure with") end
+  Add("")
+  Add("Recent presses, newest first (what the icon showed just before each):")
+  if #history == 0 then Add("  none") end
+  for _, p in ipairs(history) do
+    local gcd = "no GCD seen"
+    if p.gcdLeft then
+      gcd = ("GCD %.2fs left %.2fs after the press (%s)"):format(p.gcdLeft, p.gcdAge, p.gcdExact and "from the game" or "estimated")
+      if p.gcdEnd then gcd = gcd .. (", really ended at about %.1fs"):format(p.gcdEnd) end
+    end
+    Add(("  %.1fs ago  %s; icon: %s (%s), %s; %s"):format(GetTime() - p.at, p.token, p.shown or "nothing",
+      p.source or "-", p.targets or "-", gcd))
+  end
   Add("")
   Add("Nameplates:")
   if #plates == 0 then Add("  none") end

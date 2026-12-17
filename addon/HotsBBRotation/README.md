@@ -69,7 +69,7 @@ is an expectation, not a result.
   included). `/hbr gcd` toggles it.
 - Beast Cleave is judged at the moment your next press lands, not now, so Wild Thrash shows
   up as soon as it is certain to be next instead of when the buff drops.
-- `/hbr why` opens a window with text you can copy: the lines considered, which one was chosen, and what the addon believes
+- `/hbr why` opens a window with text you can copy: your last 15 presses, the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =
   Shift-2, `M4` = mouse button 4, `WU` = wheel up). It is found through the action bar slot
