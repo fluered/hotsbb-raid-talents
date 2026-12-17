@@ -62,7 +62,16 @@ const SPECS = [
     // in combat, so what is left is a range, not a point.
     // `base` is the spell's cooldown in seconds from sc_spell_data.inc, used when the client
     // will not report one.
-    cooldownModel: { bestial_wrath: { model: 'fixed', base: 90 }, wild_thrash: { model: 'hasted', base: 8 } },
+    // `cut` is a talent that takes a flat amount off the base (The Beast Within).
+    cooldownModel: { bestial_wrath: { model: 'fixed', base: 90, cut: { talent: 231548, seconds: 60 } }, wild_thrash: { model: 'hasted', base: 8 } },
+    // Seconds one cast takes off another spell's recharge (cooldowns.<x>->adjust in
+    // sc_hunter.cpp), for counting charges the client hides. Random resets and per-tick
+    // reductions are left out: missing one only makes the estimate late.
+    rechargeCuts: [
+      { cast: 'cobra_shot', spell: 'kill_command', seconds: 1 },
+      { cast: 'cobra_shot', spell: 'barbed_shot', seconds: 2, talent: 469880 }, // Barbed Scales
+      { cast: 'barbed_shot', spell: 'kill_command', seconds: 3, talent: 393933 }, // War Orders
+    ],
     // Buffs whose state follows from the player's own casts. `talent` gates the gain;
     // `otherSources` names a talent that can also apply the buff without a cast we see
     // (Black Arrow's Umbral Reach applies Beast Cleave), making "down" unknowable.
@@ -255,7 +264,12 @@ function emit(compiled) {
     out.push('    spells = {');
     for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
     out.push('    },');
-    out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
+    out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.cut ? `, cut = { talent = ${v.cut.talent}, seconds = ${v.cut.seconds} }` : ''} }`).join(', ')} },`);
+    out.push('    rechargeCuts = {');
+    for (const c of spec.rechargeCuts || []) {
+      out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}${c.talent ? `, talent = ${c.talent}` : ''} },`);
+    }
+    out.push('    },');
     out.push('    buffs = {');
     for (const [k, b] of Object.entries(spec.buffs)) {
       const f = [`gain = { ${b.gain.map(luaStr).join(', ')} }`, `duration = ${b.duration}`];
@@ -289,6 +303,9 @@ function emit(compiled) {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
+// Git may check these files out with CRLF on Windows; that is not a content change.
+const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
 async function main() {
   const args = process.argv.slice(2);
   const compiled = [];
@@ -299,7 +316,7 @@ async function main() {
       fs.writeFileSync(spec.apl, await res.text());
       console.log(`Fetched ${path.relative(ROOT, spec.apl)}`);
     }
-    const text = fs.readFileSync(spec.apl, 'utf8');
+    const text = readText(spec.apl);
     const { lists, report } = compileSpec(spec, text);
     const hash = crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
     compiled.push({ spec, lists, hash });
@@ -310,7 +327,7 @@ async function main() {
   }
   const lua = emit(compiled);
   if (args.includes('--check')) {
-    const current = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
+    const current = fs.existsSync(OUT) ? readText(OUT) : '';
     if (current !== lua) {
       console.error('Rules.lua is stale — run: node scripts/export-rotation.js');
       process.exit(1);

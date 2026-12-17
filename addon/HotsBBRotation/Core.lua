@@ -42,8 +42,9 @@ local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
 local history = {}     -- my recent rotation casts for /hbr why, newest first
 local frame            -- the icon
-local sentShown        -- what the icon showed when my current cast was sent
+local shownLog = {}    -- what the icon showed and since when, newest first
 local gcdLength, gcdLengthAt -- the GCD as last reported by the client, and when
+local chargeCount = {} -- [token] = { count, start }: charges counted from my casts
 local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
@@ -141,6 +142,11 @@ local function SnapshotSpells()
       local model = rules.cooldownModel[token]
       duration = base and base > 0 and base / 1000 or (model and model.base) or nil
     end
+    -- The client's base figure leaves out what talents take off it.
+    local fixed = rules.cooldownModel[token]
+    if fixed and fixed.model == "fixed" then
+      duration = fixed.base - (fixed.cut and HasTalent(fixed.cut.talent) and fixed.cut.seconds or 0)
+    end
     snap.duration = duration
     snapshot[token] = snap
   end
@@ -159,6 +165,8 @@ local function LoadSpec()
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
   lastPressAt = nil
   wipe(history)
+  wipe(chargeCount)
+  wipe(shownLog)
   BuildSpellMaps()
   RefreshTalents()
   SnapshotSpells()
@@ -173,6 +181,84 @@ local function Contains(list, value)
   return false
 end
 
+-- Barbed Shot and Kill Command charges, counted from my own casts because the client hides
+-- the numbers. What it does reveal (nothing left / full / neither) corrects the count on
+-- every read, so an error lasts at most one recharge.
+local function RechargeTime(token)
+  local snap = snapshot[token]
+  local duration = snap and snap.duration
+  if not duration then return nil end
+  -- The GCD shrinks with haste exactly as these recharges do, and the client reveals it.
+  if gcdLength and GetTime() - gcdLengthAt < 5 and gcdLength > 0.75 then
+    duration = duration * gcdLength / gcdMax
+  end
+  return duration
+end
+
+local CHARGE_GRACE = 0.3
+local function SyncCharges(token, depleted, recharging, max)
+  local duration = RechargeTime(token)
+  if not max or max < 2 or not duration then return nil end
+  local now, c = GetTime(), chargeCount[token]
+  if not recharging then
+    c = { count = max }
+    chargeCount[token] = c
+    return c, duration
+  end
+  if not c then
+    c = { count = depleted and 0 or 1, start = now } -- joined midway: assume it just began
+    chargeCount[token] = c
+  end
+  -- Haste changed mid-recharge: what is done stays done, only the rest runs at the new pace.
+  if c.start and c.duration and c.duration ~= duration then
+    c.start = now - (now - c.start) * duration / c.duration
+  end
+  c.duration = duration
+  if c.count >= max then
+    -- No longer full: a cast is on its way to being confirmed.
+    c.count, c.start, c.spentAt = max - 1, now, now
+  end
+  if depleted and c.count > 0 then
+    c.count, c.spentAt = 0, now
+  elseif not depleted and c.count == 0 then
+    c.count, c.start = 1, now -- seen coming back: the next recharge starts here, estimate or not
+  end
+  -- Should be back by now and is not (the flags above would have said so): after a moment's
+  -- grace, stop predicting until it is.
+  c.overdue = now > c.start + duration + CHARGE_GRACE
+  return c, duration
+end
+
+-- Every spell, every time: a change nobody looked at would be dated wrong later.
+local ReadCooldown, GCDLeft
+local function SyncAllCharges()
+  if not rules then return end
+  for token, ids in pairs(rules.spells) do
+    local depleted, recharging, max = ReadCooldown(ids[1])
+    SyncCharges(token, depleted, recharging, max)
+  end
+end
+
+local function CountChargeSpent(token)
+  local c = chargeCount[token]
+  if c then
+    local now = GetTime()
+    if c.spentAt and now - c.spentAt < 0.5 then
+      c.spentAt = nil -- already taken off when the client's flags changed
+    else
+      if not c.start then c.start = now end
+      c.count = math.max(0, c.count - 1)
+    end
+  end
+  for _, cut in ipairs(rules.rechargeCuts or {}) do
+    local other = cut.cast == token and chargeCount[cut.spell]
+    if other and other.start and (not cut.talent or HasTalent(cut.talent)) then
+      -- Scaled by haste like the recharge itself.
+      other.start = other.start - cut.seconds * (gcdLength or gcdMax) / 1.5
+    end
+  end
+end
+
 local function OnPlayerCast(spellID)
   if not rules then return end
   local token = TokenFor(plain(spellID))
@@ -180,11 +266,21 @@ local function OnPlayerCast(spellID)
   local now = GetTime()
   lastCast[token] = now
   lastPressAt = now
-  local shown = sentShown or (frame and frame:IsShown() and frame.current)
-  sentShown = nil
-  table.insert(history, 1, { token = token, at = now, shown = shown and shown.spellID and TokenFor(shown.spellID),
-    source = shown and shown.source, targets = shown and shown.targets })
-  history[16] = nil
+  CountChargeSpent(token)
+  local press = { token = token, at = now }
+  table.insert(history, 1, press)
+  -- The icon moves on as soon as the press starts the GCD, before the cast is confirmed,
+  -- so look up what it showed when that GCD began.
+  local left = GCDLeft()
+  local began = left > 0 and now + left - (gcdLength or gcdMax) or now
+  for _, shown in ipairs(shownLog) do
+    if shown.since < began - 0.02 then
+      press.shown, press.source, press.targets = shown.token, shown.source, shown.targets
+      press.shownFor = began - shown.since
+      break
+    end
+  end
+  history[31] = nil
   table.insert(prevGcd, 1, token)
   prevGcd[4] = nil
   for name, buff in pairs(rules.buffs) do
@@ -218,7 +314,7 @@ end
 -- Seconds until the next press is possible, and whether that is the client's own figure.
 -- Where the client hides it, it is counted from my last cast with the pre-fight GCD length,
 -- which runs slightly long while haste procs are up.
-local function GCDLeft()
+function GCDLeft()
   if GCDRunning() ~= true then return 0, true end
   local ok, left = pcall(function()
     return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetRemainingDuration())
@@ -236,7 +332,7 @@ end
 
 -- depleted: no charge left / on a real cooldown (the GCD does not count: the icon should
 -- already show the next press while the GCD rolls). recharging: below max charges.
-local function ReadCooldown(id)
+function ReadCooldown(id)
   local depleted, recharging, maxCharges = false, false, nil
   local cd = C_Spell.GetSpellCooldown(id)
   if cd then
@@ -261,7 +357,11 @@ end
 
 -- The client's own cooldown figures for a spell, as they will stand when the next press
 -- lands. Every field is nil where the client hides it. ready: castable by then.
-local function ExactCooldown(id, depleted)
+-- Charges the client hides are estimated (estimated = true). One due within QUEUE_SLACK of
+-- the press counts as ready: the game queues a press made that early.
+local QUEUE_SLACK = 0.1
+local function ExactCooldown(token, id)
+  local depleted, recharging, maxCharges = ReadCooldown(id)
   local exact = {}
   local wait = (GCDLeft())
   if depleted then
@@ -283,6 +383,31 @@ local function ExactCooldown(id, depleted)
     end
     exact.charges = math.min(max, charges)
     exact.fullRecharge = (max - exact.charges) * duration
+  else
+    local c, recharge = SyncCharges(token, depleted, recharging, maxCharges)
+    if c and c.start and recharging and not c.overdue then
+      local left = math.max(0, c.start + recharge - GetTime() - wait)
+      if left <= QUEUE_SLACK then left = 0 end
+      exact.estimated = true
+      exact.charges = math.min(maxCharges, c.count + math.max(0, 1 - left / recharge))
+      exact.fullRecharge = left + (maxCharges - c.count - 1) * recharge
+      if depleted and not exact.remains then
+        exact.remains = left
+        exact.ready = left == 0
+      end
+    end
+  end
+  -- A single cooldown the rules can time from my cast (Bestial Wrath, Wild Thrash).
+  local model, cast = rules.cooldownModel[token], lastCast[token]
+  if depleted and not exact.remains and model and cast then
+    local length = snapshot[token] and snapshot[token].duration
+    if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
+    local left = length and cast + length - GetTime()
+    if left and left > -CHARGE_GRACE then
+      left = math.max(0, left - wait)
+      if left <= QUEUE_SLACK then left = 0 end
+      exact.estimated, exact.remains, exact.ready = true, left, left == 0
+    end
   end
   return exact
 end
@@ -433,8 +558,10 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   function env.talent(spellID) return HasTalent(spellID) end
   function env.enemies() return enemies end
   -- Haste gained in combat (Bloodlust, procs) only shortens the GCD and is not readable.
+  function env.gcdNow() return gcdLength and now - gcdLengthAt < 5 and gcdLength or nil end
   function env.gcd()
-    if gcdLength and now - gcdLengthAt < 5 then return gcdLength, gcdLength end
+    local length = env.gcdNow()
+    if length then return length, length end
     return math.max(0.75, gcdMax * 0.7), gcdMax
   end
   function env.prevGcd(n) return prevGcd[n] end
@@ -453,7 +580,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     local depleted, recharging, maxCharges = ReadCooldown(ids[1])
     local snap = snapshot[token] or {}
     local model = rules.cooldownModel[token]
-    local exact = ExactCooldown(ids[1], depleted)
+    local exact = ExactCooldown(token, ids[1])
     if exact.ready then depleted = false end
     return {
       depleted = depleted,
@@ -461,8 +588,8 @@ local function BuildEnv(blizzardToken, cleaveEnding)
       remains = exact.remains,
       charges = exact.charges,
       fullRecharge = exact.fullRecharge,
-      -- gcdMax / 1.5 is the pre-fight haste factor.
-      expected = model and model.model == "hasted" and model.base * gcdMax / 1.5 or nil,
+      -- GCD / 1.5 is the haste factor: the current one if the client reveals it.
+      expected = model and model.model == "hasted" and model.base * (env.gcdNow() or gcdMax) / 1.5 or nil,
       maxCharges = maxCharges or snap.maxCharges or 1,
       duration = snap.duration,
       sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
@@ -487,7 +614,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
       if plain(C_Spell.IsSpellUsable(id)) then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
-        if not depleted or ExactCooldown(id, true).ready then return true end
+        if not depleted or ExactCooldown(token, id).ready then return true end
       end
     end
     return false
@@ -502,6 +629,15 @@ local function BlizzardPick()
   return ok and plain(spellID) or nil
 end
 
+-- True when a spell that is down now will be back for the next press. Blizzard's suggestion
+-- only knows what is ready now, so until then it names a filler instead.
+local function SomethingComingBack()
+  for token, ids in pairs(rules.spells) do
+    if ReadCooldown(ids[1]) and ExactCooldown(token, ids[1]).ready then return true end
+  end
+  return false
+end
+
 -- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
 local function Evaluate(wantTrace)
   local blizzardID = BlizzardPick()
@@ -510,7 +646,14 @@ local function Evaluate(wantTrace)
   -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
   -- priority list has no opinion on that and nothing in it would work anyway.
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
-  local result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  local result, trace
+  if blizzardToken and SomethingComingBack() then
+    result, trace = Engine.Recommend(rules, BuildEnv(nil), { trace = wantTrace })
+    if result and result.source ~= "sim" then result = nil end
+  end
+  if not result then
+    result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  end
   -- In the last quarter GCD of Beast Cleave the list presses nothing and waits for Wild
   -- Thrash. Show what it is waiting for; pressing it that little early sims about the same.
   if not (result and result.source == "sim") and rules.buffs.beast_cleave then
@@ -680,6 +823,7 @@ local function RecordGCD()
 end
 
 local function Refresh()
+  SyncAllCharges()
   RecordGCD()
   if not frame then return end
   if not ShouldShow() then frame:Hide() return end
@@ -728,6 +872,11 @@ local function Refresh()
   end
   frame.current.targets = EnemyLabel()
   frame.label:SetText(frame.current.targets)
+  local token = spellID and TokenFor(spellID)
+  if not shownLog[1] or shownLog[1].token ~= token then
+    table.insert(shownLog, 1, { token = token, source = source, targets = frame.current.targets, since = GetTime() })
+    shownLog[8] = nil
+  end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
 end
 
@@ -885,8 +1034,8 @@ local function BuildWhy()
       gcd = ("GCD %.2fs left %.2fs after the press (%s)"):format(p.gcdLeft, p.gcdAge, p.gcdExact and "from the game" or "estimated")
       if p.gcdEnd then gcd = gcd .. (", really ended at about %.1fs"):format(p.gcdEnd) end
     end
-    Add(("  %.1fs ago  %s; icon: %s (%s), %s; %s"):format(GetTime() - p.at, p.token, p.shown or "nothing",
-      p.source or "-", p.targets or "-", gcd))
+    Add(("  %.1fs ago  %s; icon: %s for %.1fs (%s), %s; %s"):format(GetTime() - p.at, p.token, p.shown or "nothing",
+      p.shownFor or 0, p.source or "-", p.targets or "-", gcd))
   end
   Add("")
   Add("Nameplates:")
@@ -909,12 +1058,13 @@ local function BuildWhy()
   for _, token in ipairs(SortedKeys(rules.spells)) do
     local id = rules.spells[token][1]
     local depleted, recharging = ReadCooldown(id)
-    local exact = ExactCooldown(id, depleted)
+    local exact = ExactCooldown(token, id)
     local figures = "hidden by the game"
     if not depleted and not recharging then figures = "ready"
     elseif exact.remains or exact.charges then
       figures = (exact.remains and ("%.1fs left"):format(exact.remains) or "")
         .. (exact.charges and (" %.2f charges, full in %.1fs"):format(exact.charges, exact.fullRecharge) or "")
+        .. (exact.estimated and " (estimated)" or "")
     end
     Add(("  %s: at next press: %s; usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token, figures,
       tostring(plain(C_Spell.IsSpellUsable(id))), tostring(depleted), tostring(recharging),
@@ -1053,17 +1203,14 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
-    events:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
     SLASH_HOTSBBROTATION1 = "/hbr"
     SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
     SlashCmdList.HOTSBBROTATION = Slash
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
-  elseif event == "UNIT_SPELLCAST_SENT" then
-    -- By the time the cast succeeds the icon already shows the button after it.
-    sentShown = frame and frame:IsShown() and frame.current or nil
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()
+    SyncAllCharges()
     UpdateSwipe()
   elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
     wipe(keybindCache)
