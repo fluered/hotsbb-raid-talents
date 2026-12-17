@@ -67,6 +67,8 @@ is an expectation, not a result.
   With one target the single-target list is used, which never asks for Wild Thrash.
 - The icon shows the global cooldown as a swipe, drawn from the game's own timer (haste
   included). `/hbr gcd` toggles it.
+- Beast Cleave is judged at the moment your next press lands, not now, so Wild Thrash shows
+  up as soon as it is certain to be next instead of when the buff drops.
 - `/hbr why` opens a window with text you can copy: the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =

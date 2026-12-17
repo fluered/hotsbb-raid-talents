@@ -40,6 +40,7 @@ local talents = {}     -- [spellID] = true for every talent taken
 local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
 local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
+local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
 local lastError        -- text of the most recent evaluation error, shown by /hbr why
@@ -152,6 +153,7 @@ local function LoadSpec()
   local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
+  lastPressAt = nil
   BuildSpellMaps()
   RefreshTalents()
   SnapshotSpells()
@@ -172,6 +174,7 @@ local function OnPlayerCast(spellID)
   if not token then return end
   local now = GetTime()
   lastCast[token] = now
+  lastPressAt = now
   table.insert(prevGcd, 1, token)
   prevGcd[4] = nil
   for name, buff in pairs(rules.buffs) do
@@ -200,6 +203,19 @@ end
 local function GCDRunning()
   local cd = C_Spell.GetSpellCooldown(GCD_SPELL)
   return cd and plain(cd.isActive)
+end
+
+-- Seconds until the next press is possible, and whether that is the client's own figure.
+-- Where the client hides it, it is counted from my last cast with the pre-fight GCD length,
+-- which runs slightly long while haste procs are up.
+local function GCDLeft()
+  if GCDRunning() ~= true then return 0, true end
+  local ok, left = pcall(function()
+    return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetRemainingDuration())
+  end)
+  if ok and type(left) == "number" then return math.min(math.max(left, 0), 1.5), true end
+  if not lastPressAt then return 0, false end
+  return math.min(math.max(lastPressAt + gcdMax - GetTime(), 0), gcdMax), false
 end
 
 -- depleted: no charge left / on a real cooldown (the GCD does not count: the icon should
@@ -356,7 +372,16 @@ local function CountEnemies()
   return AutoCountEnemies()
 end
 
-local function BuildEnv(blizzardToken)
+-- What is left of Beast Cleave when the next press lands. Judging it there instead of now
+-- keeps the suggestion steady through a GCD, rather than switching as the buff drops.
+local function CleaveLeftAtNextPress()
+  local buff, start = rules.buffs.beast_cleave, buffStart.beast_cleave
+  if not buff or not start then return 0 end
+  return math.max(0, buff.duration - (GetTime() - start) - (GCDLeft()))
+end
+
+-- cleaveEnding: treat Beast Cleave as already gone (see Evaluate).
+local function BuildEnv(blizzardToken, cleaveEnding)
   local now = GetTime()
   local enemies = CountEnemies()
   local env = { blizzard = blizzardToken }
@@ -395,6 +420,7 @@ local function BuildEnv(blizzardToken)
     if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
     local start = buffStart[name]
     local left = start and (buff.duration - (now - start)) or 0
+    if name == "beast_cleave" then left = cleaveEnding and 0 or CleaveLeftAtNextPress() end
     if left > 0 then return left, left end
     -- Expired by my own clock; another source may have re-applied it without a cast.
     if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
@@ -426,6 +452,15 @@ local function Evaluate(wantTrace)
   -- priority list has no opinion on that and nothing in it would work anyway.
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
   local result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  -- In the last quarter GCD of Beast Cleave the list presses nothing and waits for Wild
+  -- Thrash. Show what it is waiting for; pressing it that little early sims about the same.
+  if not (result and result.source == "sim") and rules.buffs.beast_cleave then
+    local left = CleaveLeftAtNextPress()
+    if left > 0 and left <= gcdMax * 0.25 then
+      local ahead, aheadTrace = Engine.Recommend(rules, BuildEnv(blizzardToken, true), { trace = wantTrace })
+      if ahead and ahead.source == "sim" and ahead.spell == "wild_thrash" then result, trace = ahead, aheadTrace end
+    end
+  end
   if not result then return nil, nil, nil, blizzardID, trace end
   local spellID = rules.spells[result.spell][1]
   if result.spell == blizzardToken then spellID = blizzardID end
@@ -760,6 +795,8 @@ local function BuildWhy()
       tostring(p.dead), tostring(p.reaction), tostring(p.lookalike), tostring(p.nearPet))
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
+  local gcdLeft, exact = GCDLeft()
+  Add(("GCD left: %.2fs (%s); Beast Cleave left at next press: %.2fs"):format(gcdLeft, exact and "from the game" or "estimated", CleaveLeftAtNextPress()))
   Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
   Add("counting: " .. tostring(petCountMode) .. "; pet range check has worked this session: " .. (petCheckWorks and "yes" or "no"))
   for _, a in ipairs(petAttacks or {}) do
