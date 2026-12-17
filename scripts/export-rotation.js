@@ -81,7 +81,11 @@ const SPECS = [
       beast_cleave: { gain: ['wild_thrash'], duration: 10, talent: 115939, otherSources: 466930 },
       withering_fire: { gain: ['bestial_wrath'], duration: 10, talent: 466990 },
       natures_ally: { gain: ['black_arrow', 'cobra_shot', 'barbed_shot'], lose: ['kill_command'], duration: 8, talent: 1273126 },
+      // Not a real buff: a pack leader beast readied by Bestial Wrath (Stampede!).
+      howl_summon: { gain: ['bestial_wrath'], lose: ['kill_command'], duration: 30, talent: 472741 },
     },
+    // Spells only some builds have. The client calls them usable even when not learned.
+    learned: { wild_thrash: 1264359 },
     // Lists that are not part of the GCD rotation the addon recommends.
     skipLists: ['precombat', 'cds', 'trinkets'],
     // Non-rotational actions that may appear inside rotation lists.
@@ -178,8 +182,9 @@ function resolveId(id, spec, lineSpell, unknown) {
   if (p[0] === 'fight_style') return ['num', 0];
 
   // Kill Command uses up every summon that is ready (consume_howl_of_the_pack_leader in
-  // sc_hunter.cpp), so right after one there is none. Otherwise the client does not say.
-  if (id === 'howl_summon.ready') return ['and', ['not', ['prev', 1, 'kill_command']], unk()];
+  // sc_hunter.cpp), so right after one there is none. With Stampede!, Bestial Wrath readies
+  // one at once. Otherwise the client does not say.
+  if (id === 'howl_summon.ready') return ['and', ['not', ['prev', 1, 'kill_command']], ['or', ['buff', 'howl_summon', 'up'], unk()]];
 
   if (p[0] === 'talent' && p.length === 2) {
     if (!(p[1] in spec.talents)) throw new Error(`Unknown talent "${p[1]}" — add its spell ID to SPECS.talents`);
@@ -269,6 +274,7 @@ function emit(compiled) {
     out.push('    spells = {');
     for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
     out.push('    },');
+    out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
     out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.cut ? `, cut = { talent = ${v.cut.talent}, seconds = ${v.cut.seconds} }` : ''} }`).join(', ')} },`);
     out.push('    rechargeCuts = {');
     for (const c of spec.rechargeCuts || []) {

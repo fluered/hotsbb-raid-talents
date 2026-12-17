@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #10"
+local BUILD = "2026-12-16 #11"
 
 local DEFAULTS = {
   enabled = true,
@@ -658,8 +658,14 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     return 0, 0
   end
 
+  local function learned(token)
+    local talent = rules.learned[token]
+    return not talent or HasTalent(talent)
+  end
+
   -- Off cooldown for the next press, but there is not enough focus for it right now.
   function env.shortOfPower(token)
+    if not learned(token) then return false end
     for _, id in ipairs(rules.spells[token] or {}) do
       if ShortOfPower(id) and (not ReadCooldown(id) or ExactCooldown(token, id).ready) then return true end
     end
@@ -667,6 +673,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   end
 
   function env.castable(token)
+    if not learned(token) then return false end
     for _, id in ipairs(rules.spells[token] or {}) do
       if plain(C_Spell.IsSpellUsable(id)) and not ShortOfPower(id) then
         local depleted = ReadCooldown(id)

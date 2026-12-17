@@ -15,6 +15,7 @@ HotsBBRotationRules = {
       black_arrow = { 466930 },
       wailing_arrow = { 392060 },
     },
+    learned = { wild_thrash = 1264359 },
     cooldownModel = { bestial_wrath = { model = "fixed", base = 90, cut = { talent = 231548, seconds = 60 } }, wild_thrash = { model = "fixed", base = 8 } },
     rechargeCuts = {
       { cast = "cobra_shot", spell = "kill_command", seconds = 1 },
@@ -26,6 +27,7 @@ HotsBBRotationRules = {
       beast_cleave = { gain = { "wild_thrash" }, duration = 10, talent = 115939, otherSources = 466930 },
       withering_fire = { gain = { "bestial_wrath" }, duration = 10, talent = 466990 },
       natures_ally = { gain = { "black_arrow", "cobra_shot", "barbed_shot" }, duration = 8, lose = { "kill_command" }, talent = 1273126 },
+      howl_summon = { gain = { "bestial_wrath" }, duration = 30, lose = { "kill_command" }, talent = 472741 },
     },
     lists = {
       default = {
@@ -39,7 +41,7 @@ HotsBBRotationRules = {
         { spell = "barbed_shot", cond = {"lt",{"cd","barbed_shot","full_recharge_time"},{"gcd"}}, raw = "barbed_shot,target_if=min:dot.barbed_shot.remains|max_prio_damage,if=full_recharge_time<gcd" },
         { spell = "bestial_wrath", cond = {"or",{"or",{"and",{"buff","beast_cleave","remains"},{"lt",{"cd","wild_thrash","remains"},{"gcd"}}},{"not",{"talent",115939}}},{"not",{"talent",1264359}}}, raw = "bestial_wrath,if=buff.beast_cleave.remains&cooldown.wild_thrash.remains<gcd|!talent.beast_cleave|!talent.wild_thrash" },
         { spell = "wild_thrash", cond = {"not",{"talent",115939}}, raw = "wild_thrash,if=!talent.beast_cleave" },
-        { spell = "kill_command", cond = {"and",{"or",{"or",{"buff","natures_ally","up"},{"and",{"talent",424558},{"or",{"gt",{"enemies"},{"num",3}},{"and",{"not",{"prev",1,"kill_command"}},{"unk"}}}}},{"not",{"talent",1273126}}},{"or",{"gt",{"buff","beast_cleave","remains"},{"mul",{"gcd"},{"num",0.25}}},{"not",{"talent",115939}}}}, raw = "kill_command,if=(buff.natures_ally.react|talent.master_handler&(active_enemies>3|howl_summon.ready)|!apex.3)&(buff.beast_cleave.remains>gcd*0.25|!talent.beast_cleave)" },
+        { spell = "kill_command", cond = {"and",{"or",{"or",{"buff","natures_ally","up"},{"and",{"talent",424558},{"or",{"gt",{"enemies"},{"num",3}},{"and",{"not",{"prev",1,"kill_command"}},{"or",{"buff","howl_summon","up"},{"unk"}}}}}},{"not",{"talent",1273126}}},{"or",{"gt",{"buff","beast_cleave","remains"},{"mul",{"gcd"},{"num",0.25}}},{"not",{"talent",115939}}}}, raw = "kill_command,if=(buff.natures_ally.react|talent.master_handler&(active_enemies>3|howl_summon.ready)|!apex.3)&(buff.beast_cleave.remains>gcd*0.25|!talent.beast_cleave)" },
         { spell = "cobra_shot", cond = {"and",{"unk"},{"gt",{"buff","beast_cleave","remains"},{"mul",{"gcd"},{"num",0.25}}}}, raw = "cobra_shot,if=buff.cobra_fang.up&buff.beast_cleave.remains>gcd*0.25" },
         { spell = "barbed_shot", cond = {"or",{"gt",{"buff","beast_cleave","remains"},{"mul",{"gcd"},{"num",0.25}}},{"not",{"talent",115939}}}, raw = "barbed_shot,target_if=min:dot.barbed_shot.remains|max_prio_damage,if=(buff.beast_cleave.remains>gcd*0.25|!talent.beast_cleave)" },
         { spell = "cobra_shot", cond = {"or",{"gt",{"buff","beast_cleave","remains"},{"mul",{"gcd"},{"num",0.25}}},{"not",{"talent",115939}}}, raw = "cobra_shot,if=buff.beast_cleave.remains>gcd*0.25|!talent.beast_cleave" },
@@ -73,8 +75,8 @@ HotsBBRotationRules = {
         { spell = "barbed_shot", cond = {"or",{"lt",{"cd","bestial_wrath","remains"},{"gcd"}},{"lt",{"cd","barbed_shot","full_recharge_time"},{"gcd"}}}, raw = "barbed_shot,target_if=min:dot.barbed_shot.remains|max_prio_damage,if=cooldown.bestial_wrath.remains<gcd|full_recharge_time<gcd" },
         { spell = "bestial_wrath", raw = "bestial_wrath" },
         { spell = "wild_thrash", cond = {"gt",{"enemies"},{"num",1}}, raw = "wild_thrash,if=active_enemies>1" },
-        { spell = "barbed_shot", cond = {"and",{"and",{"and",{"not",{"prev",1,"kill_command"}},{"unk"}},{"not",{"buff","natures_ally","up"}}},{"gt",{"cd","barbed_shot","charges_fractional"},{"num",1.5}}}, raw = "barbed_shot,if=howl_summon.ready&!buff.natures_ally.react&cooldown.barbed_shot.charges_fractional>1.5" },
-        { spell = "kill_command", cond = {"or",{"and",{"not",{"prev",1,"kill_command"}},{"unk"}},{"and",{"or",{"and",{"gt",{"cd","bestial_wrath","remains"},{"cd","kill_command","full_recharge_time"}},{"buff","natures_ally","up"}},{"not",{"talent",1273126}}},{"or",{"gt",{"unk"},{"num",4}},{"gt",{"cd","kill_command","charges_fractional"},{"num",1.8}}}}}, raw = "kill_command,if=howl_summon.ready|(cooldown.bestial_wrath.remains>full_recharge_time&buff.natures_ally.react|!apex.3)&(buff.howl_of_the_pack_leader_cooldown.remains>4|cooldown.kill_command.charges_fractional>1.8)" },
+        { spell = "barbed_shot", cond = {"and",{"and",{"and",{"not",{"prev",1,"kill_command"}},{"or",{"buff","howl_summon","up"},{"unk"}}},{"not",{"buff","natures_ally","up"}}},{"gt",{"cd","barbed_shot","charges_fractional"},{"num",1.5}}}, raw = "barbed_shot,if=howl_summon.ready&!buff.natures_ally.react&cooldown.barbed_shot.charges_fractional>1.5" },
+        { spell = "kill_command", cond = {"or",{"and",{"not",{"prev",1,"kill_command"}},{"or",{"buff","howl_summon","up"},{"unk"}}},{"and",{"or",{"and",{"gt",{"cd","bestial_wrath","remains"},{"cd","kill_command","full_recharge_time"}},{"buff","natures_ally","up"}},{"not",{"talent",1273126}}},{"or",{"gt",{"unk"},{"num",4}},{"gt",{"cd","kill_command","charges_fractional"},{"num",1.8}}}}}, raw = "kill_command,if=howl_summon.ready|(cooldown.bestial_wrath.remains>full_recharge_time&buff.natures_ally.react|!apex.3)&(buff.howl_of_the_pack_leader_cooldown.remains>4|cooldown.kill_command.charges_fractional>1.8)" },
         { spell = "cobra_shot", cond = {"unk"}, raw = "cobra_shot,if=buff.cobra_fang.at_max_stacks" },
         { spell = "barbed_shot", cond = {"or",{"and",{"or",{"lt",{"unk"},{"num",75}},{"lt",{"cd","barbed_shot","full_recharge_time"},{"gcd"}}},{"not",{"talent",468701}}},{"talent",468701}}, raw = "barbed_shot,if=(focus<75|full_recharge_time<gcd)&!talent.serpentine_strikes|talent.serpentine_strikes" },
         { spell = "cobra_shot", cond = {"gt",{"cd","bestial_wrath","remains"},{"gcd"}}, raw = "cobra_shot,if=cooldown.bestial_wrath.remains>gcd" },
