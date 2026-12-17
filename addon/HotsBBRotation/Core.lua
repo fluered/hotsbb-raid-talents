@@ -882,8 +882,13 @@ local function Refresh()
   frame.label:SetText(frame.current.targets)
   local token = spellID and TokenFor(spellID)
   if not shownLog[1] or shownLog[1].token ~= token then
-    table.insert(shownLog, 1, { token = token, source = source, targets = frame.current.targets, since = GetTime() })
-    shownLog[8] = nil
+    local target = "no target"
+    if plain(UnitExists("target")) then target = plain(UnitIsDead("target")) and "target dead" or "target alive" end
+    local id = token and rules.spells[token][1]
+    table.insert(shownLog, 1, { token = token, source = source, targets = frame.current.targets, since = GetTime(),
+      target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
+      ready = id and not ReadCooldown(id) })
+    shownLog[61] = nil
   end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
 end
@@ -1045,6 +1050,13 @@ local function BuildWhy()
     end
     Add(("  %.1fs ago  %s; icon: %s for %.1fs (%s), %s; %s"):format(GetTime() - p.at, p.token, p.shown or "nothing",
       p.shownFor or 0, p.source or "-", p.targets or "-", gcd))
+  end
+  Add("")
+  Add("Icon changes, newest first:")
+  for _, c in ipairs(shownLog) do
+    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s"):format(GetTime() - c.since,
+      c.token or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
+      c.ready and "ready" or "predicted, not ready yet"))
   end
   Add("")
   Add("Nameplates:")

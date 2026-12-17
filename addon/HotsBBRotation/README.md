@@ -73,7 +73,7 @@ is an expectation, not a result.
   stand at your next press. Where it hides them they are worked out from your own casts,
   with your current haste taken from the length of the global cooldown;
   `/hbr why` shows which ("hidden by the game").
-- `/hbr why` opens a window with text you can copy: your last 30 presses, the lines considered, which one was chosen, and what the addon believes
+- `/hbr why` opens a window with text you can copy: your last 30 presses, every icon change, the lines considered, which one was chosen, and what the addon believes
   about every spell's cooldown and every tracked buff.
 - The key bound to the suggested spell is shown in the icon's top-right corner (`S2` =
   Shift-2, `M4` = mouse button 4, `WU` = wheel up). It is found through the action bar slot
