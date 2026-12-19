@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-16 #13"
+local BUILD = "2026-12-18 #14"
 
 local DEFAULTS = {
   enabled = true,
@@ -168,9 +168,9 @@ local function LoadSpec()
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
   lastPressAt = nil
-  wipe(history)
   wipe(chargeCount)
-  wipe(shownLog)
+  -- history and shownLog are kept: a loading screen must not empty the /hbr why report.
+  if shownLog[1] then shownLog[1].label = "(loading screen or talent change)" end
   BuildSpellMaps()
   RefreshTalents()
   SnapshotSpells()
