@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-18 #14"
+local BUILD = "2026-12-18 #15"
 
 local DEFAULTS = {
   enabled = true,
@@ -469,6 +469,10 @@ end
 -- the cleave can be missed; the longest pet attack up to 10 yards is preferred.
 local CLEAVE_RADIUS = 10
 local PET_COUNT_HOLD = 3 -- seconds to keep the last count while the pet runs to a new target
+-- Seconds a mob stays counted after the pet last had it in reach. The attack reaches 5 yards
+-- and the cleave 10, and a dungeon pack shuffles around the tank: with 3s the count dipped to
+-- 1 mid-pull and the single-target list took over (no Wild Thrash after Bestial Wrath).
+local NEAR_PET_MEMORY = 8
 local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
 local petCount, petCountAt, petCountMode
 local nearPetAt = {}       -- [nameplate unit] = when the pet last had it in reach
@@ -542,7 +546,7 @@ local function AutoCountEnemies(visit)
           if info.nearPet then
             nearPetAt[unit] = GetTime()
           elseif info.nearPet == false then
-            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < PET_COUNT_HOLD
+            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < NEAR_PET_MEMORY
             if not info.recently then info.counted = false end
           end
         end
