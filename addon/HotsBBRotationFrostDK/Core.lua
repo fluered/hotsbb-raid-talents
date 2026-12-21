@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #2"
+local BUILD = "Frost DK 2026-12-20 #3"
 
 local DEFAULTS = {
   enabled = true,
@@ -290,6 +290,10 @@ local function OnPlayerCast(spellID)
   if not rules then return end
   local token = TokenFor(plain(spellID))
   if not token then return end
+  -- A spell a talent made passive still reports casts (Remorseless Winter with Frozen
+  -- Dominion pulses about once a second); those are not presses.
+  local passive = rules.passiveWith and rules.passiveWith[token]
+  if passive and HasTalent(passive) then return end
   local now = GetTime()
   lastCast[token] = now
   lastPressAt = now
