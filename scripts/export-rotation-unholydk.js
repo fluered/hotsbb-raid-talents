@@ -110,6 +110,11 @@ const SPEC = {
     putrefy: 1247378, soul_reaper: 343294, scourge_strike: 55090,
   },
   passiveWith: {},
+  // Other IDs a rotation spell is cast as. During Forbidden Knowledge the Epidemic button
+  // casts Graveyard (383269); it is still the list's Epidemic.
+  aliases: { 383269: 'epidemic' },
+  // Runic power does not come back by waiting, so the icon never waits for these.
+  noWait: ['death_coil', 'epidemic'],
   // While this proc is up, the list's action means the spell the button has become.
   altSpell: { dark_transformation: { glow: 'blightfall', spell: 1271967 } },
   durations: { death_and_decay: 10 },
@@ -387,6 +392,8 @@ function emit(spec, lists, hash) {
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''} }`).join(', ')} },`);
   out.push('    rechargeCuts = {},');
+  out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);
+  out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
   out.push(`    powerFreeGlow = ${luaStr(spec.powerFreeGlow)},`);
   out.push(`    altSpell = { ${Object.entries(spec.altSpell).map(([k, v]) => `${luaKey(k)} = { glow = ${luaStr(v.glow)}, spell = ${v.spell} }`).join(', ')} },`);
   out.push('    counters = {');

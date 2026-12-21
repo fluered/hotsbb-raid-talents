@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #5"
+local BUILD = "Frost DK 2026-12-20 #6"
 
 local DEFAULTS = {
   enabled = true,
@@ -788,6 +788,7 @@ local function BuildEnv(blizzardToken)
   -- Off cooldown for the next press, but there is not enough focus for it right now.
   function env.shortOfPower(token)
     if not learned(token) then return false end
+    if rules.noWait and rules.noWait[token] then return false end -- its resource does not regenerate
     for _, id in ipairs(rules.spells[token] or {}) do
       if ShortOfPower(id) and (not ReadCooldown(id) or ExactCooldown(token, id).ready) then return true end
     end

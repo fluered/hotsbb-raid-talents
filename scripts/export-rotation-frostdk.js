@@ -99,6 +99,8 @@ const SPEC = {
   // Spells a talent turns into a passive effect. Frozen Dominion: Pillar of Frost casts
   // Remorseless Winter and the button goes away.
   passiveWith: { remorseless_winter: 377226 },
+  // Runic power does not come back by waiting, so the icon never waits for these.
+  noWait: ['frost_strike', 'glacial_advance'],
   rangeSpell: 49020,  // Obliterate: an enemy in its range is in melee
   runeSpell: 49020,   // Obliterate costs 2 runes
   runeCost: 2,
@@ -357,6 +359,7 @@ function emit(spec, lists, hash) {
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
+  out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
   out.push('    rechargeCuts = {');
   for (const c of spec.rechargeCuts) {
     out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}, talent = ${c.talent}, glow = ${luaStr(c.glow)} },`);

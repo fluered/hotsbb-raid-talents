@@ -24,6 +24,7 @@ HotsBBFrostRules = {
     learned = { frostscythe = 207230, glacial_advance = 194913, pillar_of_frost = 51271, breath_of_sindragosa = 1249658, reapers_mark = 439843, frostwyrms_fury = 279302, empower_rune_weapon = 47568, raise_dead = 46585 },
     passiveWith = { remorseless_winter = 377226 },
     cooldownModel = { pillar_of_frost = { model = "fixed", base = 45 }, breath_of_sindragosa = { model = "fixed", base = 90 }, reapers_mark = { model = "fixed", base = 45 }, remorseless_winter = { model = "fixed", base = 20 } },
+    noWait = { frost_strike = true, glacial_advance = true },
     rechargeCuts = {
       { cast = "howling_blast", spell = "empower_rune_weapon", seconds = 6, talent = 1238680, glow = "rime" },
     },

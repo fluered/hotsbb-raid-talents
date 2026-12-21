@@ -26,6 +26,8 @@ HotsBBUnholyRules = {
     passiveWith = {  },
     cooldownModel = { dark_transformation = { model = "fixed", base = 45, own = true }, army_of_the_dead = { model = "fixed", base = 90 } },
     rechargeCuts = {},
+    aliases = { [383269] = "epidemic" },
+    noWait = { death_coil = true, epidemic = true },
     powerFreeGlow = "sudden_doom",
     altSpell = { dark_transformation = { glow = "blightfall", spell = 1271967 } },
     counters = {
