@@ -31,7 +31,7 @@ _G.HotsBBRotationUnholyDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Unholy DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Unholy DK 2026-12-20 #3"
+local BUILD = "Unholy DK 2026-12-20 #4"
 
 local DEFAULTS = {
   enabled = true,
@@ -540,12 +540,37 @@ local petCount, petCountAt, petCountMode
 local nearPetAt = {}       -- [nameplate unit] = when it was last in melee range
 local petCheckWorks = false -- the range check has given a usable answer this session
 
+-- A button that has turned into another spell (Festering Strike into Festering Scythe,
+-- Scourge Strike into Vampiric Strike) stops answering the range question under its own
+-- id, so ask each melee strike and whatever it has turned into, and take the first answer.
+local RANGE_EXTRA = { 55090, 49998 } -- Scourge Strike, Death Strike (never turns into anything)
 local function InMelee(unit)
-  local id = rules and rules.rangeSpell
-  if not (id and C_Spell.IsSpellInRange) then return nil end
-  local r = plain(C_Spell.IsSpellInRange(id, unit))
-  if r == nil then return nil end
-  return r == true or r == 1
+  local first = rules and rules.rangeSpell
+  if not (first and C_Spell.IsSpellInRange) then return nil end
+  local sawFalse = false
+  local function ask(id)
+    if not id then return nil end
+    local r = plain(C_Spell.IsSpellInRange(id, unit))
+    if r == true or r == 1 then return true end
+    if r ~= nil then sawFalse = true end
+    return nil
+  end
+  local function askBoth(id)
+    if ask(id) then return true end
+    local over
+    if C_Spell.GetOverrideSpell then
+      local ok, o = pcall(C_Spell.GetOverrideSpell, id)
+      if ok then over = plain(o) end
+    end
+    if over and over ~= id and ask(over) then return true end
+    return nil
+  end
+  if askBoth(first) then return true end
+  for _, id in ipairs(RANGE_EXTRA) do
+    if askBoth(id) then return true end
+  end
+  if sawFalse then return false end
+  return nil
 end
 
 -- The range check to count with, or nil. It is trusted only while it says the current
