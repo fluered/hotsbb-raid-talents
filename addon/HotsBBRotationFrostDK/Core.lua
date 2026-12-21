@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #4"
+local BUILD = "Frost DK 2026-12-20 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -1307,6 +1307,10 @@ local function CreateWhyFrame()
   hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. /hbf why again refreshes.")
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
+  -- The template's own click handler goes through HideUIPanel, which the game can block
+  -- for addon windows in combat; hide the window directly.
+  close:SetFrameLevel(f:GetFrameLevel() + 10)
+  close:SetScript("OnClick", function() f:Hide() end)
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, -36)

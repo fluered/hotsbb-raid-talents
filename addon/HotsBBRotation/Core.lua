@@ -21,7 +21,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-18 #15"
+local BUILD = "2026-12-20 #16"
 
 local DEFAULTS = {
   enabled = true,
@@ -1206,6 +1206,10 @@ local function CreateWhyFrame()
   hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. /hbr why again refreshes.")
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", 0, 0)
+  -- The template's own click handler goes through HideUIPanel, which the game can block
+  -- for addon windows in combat; hide the window directly.
+  close:SetFrameLevel(f:GetFrameLevel() + 10)
+  close:SetScript("OnClick", function() f:Hide() end)
 
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 12, -36)
