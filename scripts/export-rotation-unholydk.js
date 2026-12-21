@@ -74,6 +74,8 @@ const SPEC = {
     essence_of_the_blood_queen: { gain: ['vampiric_strike'], duration: 20, maxStacks: 5 },
     // Outbreak applies it, and so does Putrefy with Blightburst; Blightfall uses it up.
     dread_plague: { gain: ['outbreak', 'putrefy'], lose: ['blightfall'], duration: 24 },
+    // Just applied by my own Outbreak: certainly up, whatever Blizzard's suggestion says.
+    dread_plague_fresh: { gain: ['outbreak'], lose: ['blightfall'], duration: 8 },
     // Dark Transformation's button becomes Blightfall until that is pressed.
     blightfall: { gain: ['dark_transformation'], lose: ['blightfall'], duration: 45, talent: 1271974 },
   },
@@ -253,7 +255,7 @@ function makeCompiler(spec, variables) {
     if (id === 'pet.army_ghoul.active') return ['buff', 'army_of_the_dead', 'up'];
     // Every source of the plague is a cast of mine, so my timer being down means none is
     // out. While it runs the plague may still be gone (Putrefy shortens it, targets die).
-    if (id === 'dot.dread_plague.active_dots') { unknown.push(id); return ['if', ['buff', 'dread_plague', 'up'], ['unk'], ['num', 0]]; }
+    if (id === 'dot.dread_plague.active_dots') { unknown.push(id); return ['if', ['buff', 'dread_plague_fresh', 'up'], ['num', 1], ['if', ['buff', 'dread_plague', 'up'], ['unk'], ['num', 0]]]; }
     if (p[0] === 'buff' && p.length === 3 && p[2] === 'stack' && spec.counters[p[1]]) return ['counter', p[1]];
     if (p[0] === 'buff' && p.length === 3 && spec.buffs[p[1]] && spec.buffs[p[1]].maxStacks) {
       if (p[2] === 'max_stack') return ['num', spec.buffs[p[1]].maxStacks];

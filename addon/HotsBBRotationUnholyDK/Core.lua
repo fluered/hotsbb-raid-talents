@@ -31,7 +31,7 @@ _G.HotsBBRotationUnholyDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Unholy DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Unholy DK 2026-12-20 #1"
+local BUILD = "Unholy DK 2026-12-20 #2"
 
 local DEFAULTS = {
   enabled = true,
@@ -312,10 +312,17 @@ local function CountChargeSpent(token)
   end
 end
 
+local unknownCasts = {} -- my recent casts that matched no rotation spell, for /hbu why
+
 local function OnPlayerCast(spellID)
   if not rules then return end
-  local token = TokenFor(plain(spellID))
-  if not token then return end
+  local id = plain(spellID)
+  local token = TokenFor(id)
+  if not token then
+    table.insert(unknownCasts, 1, { id = id, name = id and SpellName(id), at = GetTime(), gcd = GCDLeft() })
+    unknownCasts[13] = nil
+    return
+  end
   -- A spell a talent made passive still reports casts (Remorseless Winter with Frozen
   -- Dominion pulses about once a second); those are not presses.
   local passive = rules.passiveWith and rules.passiveWith[token]
@@ -1377,6 +1384,12 @@ local function BuildWhy()
     Add(("  %s: at next press: %s; usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token, figures,
       tostring(plain(C_Spell.IsSpellUsable(id))), tostring(depleted), tostring(recharging),
       lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
+  end
+  Add("")
+  Add("Casts of mine that matched no rotation spell, newest first:")
+  if #unknownCasts == 0 then Add("  none") end
+  for _, u in ipairs(unknownCasts) do
+    Add(("  %.1fs ago  %s (%s)"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game"))
   end
   Add("")
   Add("Buffs:")
