@@ -31,7 +31,7 @@ _G.HotsBBRotationUnholyDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Unholy DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Unholy DK 2026-12-20 #4"
+local BUILD = "Unholy DK 2026-12-20 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -847,6 +847,13 @@ local function BuildEnv(blizzardToken)
 
   function env.talent(spellID) return HasTalent(spellID) end
   function env.enemies() return enemies end
+  -- The sim's "this pull has a boss": a boss frame is up. Unreadable means either.
+  function env.boss()
+    local b = plain(UnitExists("boss1"))
+    if b == nil then return 0, 1 end
+    if b == true or b == 1 then return 1, 1 end
+    return 0, 0
+  end
   -- Haste gained in combat (Bloodlust, procs) only shortens the GCD and is not readable.
   function env.gcdNow() return gcdLength and now - gcdLengthAt < 5 and gcdLength or nil end
   function env.gcd()

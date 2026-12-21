@@ -147,6 +147,7 @@ eval = function(node, env, token)
   elseif kind == "unk" then return 0, HUGE
   elseif kind == "talent" then return fromTruth(env.talent(node[2]) and true or false)
   elseif kind == "enemies" then local n = env.enemies(); return n, n
+  elseif kind == "boss" then return env.boss()
   elseif kind == "gcd" then return env.gcd()
   elseif kind == "exec" then return env.castTime(token)
   elseif kind == "prev" then return fromTruth(env.prevGcd(node[2]) == node[3])

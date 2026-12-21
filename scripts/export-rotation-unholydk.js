@@ -65,6 +65,7 @@ const SPEC = {
   // Buffs that follow from my own casts.
   buffs: {
     // Death Coil and Epidemic each add a second while it runs (Eternal Agony).
+    soul_reaper_debuff: { gain: ['soul_reaper'], duration: 8 },
     dark_transformation: { gain: ['dark_transformation'], duration: 15, extend: { casts: ['death_coil', 'epidemic'], seconds: 1 } },
     army_of_the_dead: { gain: ['army_of_the_dead'], duration: 30 },
     forbidden_knowledge: { gain: ['army_of_the_dead'], duration: 30, talent: 1256566 },
@@ -250,7 +251,9 @@ function makeCompiler(spec, variables) {
     if (id === 'execute_time' || id === 'cast_time') return ['exec'];
     // Assumption: the fight is not about to end, and no scripted add waves are known.
     if (id === 'fight_remains' || id === 'time_to_die' || id === 'target.time_to_die') return ['num', 9999];
-    if (id === 'raid_event.pull.has_boss') return unk(); // a boss fight or not: the addon cannot tell
+    if (id === 'raid_event.pull.has_boss') return ['boss']; // a boss frame is up
+    // Soul Reaper's mark on the target: every source is a cast of mine, so a timer follows it.
+    if (p[0] === 'debuff' && p.length === 3 && p[1] === 'soul_reaper_debuff' && (p[2] === 'up' || p[2] === 'remains')) return ['buff', 'soul_reaper_debuff', p[2]];
     if (id === 'time') return ['num', 9999]; // not the first seconds of a fight
     if (/^trinket\./.test(id)) return ['num', 0]; // trinket procs are not followed
     if (id === 'duration') {
