@@ -92,6 +92,9 @@ const SPEC = {
     frostscythe: 207230, glacial_advance: 194913, pillar_of_frost: 51271, breath_of_sindragosa: 1249658,
     reapers_mark: 439843, frostwyrms_fury: 279302, empower_rune_weapon: 47568, raise_dead: 46585,
   },
+  // Spells a talent turns into a passive effect. Frozen Dominion: Pillar of Frost casts
+  // Remorseless Winter and the button goes away.
+  passiveWith: { remorseless_winter: 377226 },
   rangeSpell: 49020,  // Obliterate: an enemy in its range is in melee
   runeSpell: 49020,   // Obliterate costs 2 runes
   runeCost: 2,
@@ -348,6 +351,7 @@ function emit(spec, lists, hash) {
   for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
   out.push('    },');
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
+  out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
   out.push('    rechargeCuts = {},');
   out.push('    buffs = {');

@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #1"
+local BUILD = "Frost DK 2026-12-20 #2"
 
 local DEFAULTS = {
   enabled = true,
@@ -761,6 +761,8 @@ local function BuildEnv(blizzardToken)
   end
 
   local function learned(token)
+    local passive = rules.passiveWith and rules.passiveWith[token]
+    if passive and HasTalent(passive) then return false end
     local talent = rules.learned[token]
     return not talent or HasTalent(talent)
   end
