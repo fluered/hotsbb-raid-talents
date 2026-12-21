@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #3"
+local BUILD = "Frost DK 2026-12-20 #4"
 
 local DEFAULTS = {
   enabled = true,
@@ -260,6 +260,20 @@ local function SyncAllCharges()
   end
 end
 
+-- [spellID] = when its button was last seen glowing (kept current while it glows).
+local glowLastOn = {}
+local glowNow = {}
+
+-- The proc was up for a cast that has just gone off: glowing now, or until a moment ago.
+local function GlowAtCast(name)
+  local glow = rules.glows and rules.glows[name]
+  local now = GetTime()
+  for _, id in ipairs(glow and glow.spells or {}) do
+    if glowNow[id] or (glowLastOn[id] and now - glowLastOn[id] < 1.0) then return true end
+  end
+  return false
+end
+
 local function CountChargeSpent(token)
   local c = chargeCount[token]
   if c then
@@ -279,9 +293,9 @@ local function CountChargeSpent(token)
   end
   for _, cut in ipairs(rules.rechargeCuts or {}) do
     local other = cut.cast == token and chargeCount[cut.spell]
-    if other and other.start and (not cut.talent or HasTalent(cut.talent)) then
-      -- Scaled by haste like the recharge itself.
-      other.start = other.start - cut.seconds * (gcdLength or gcdMax) / 1.5
+    if other and other.start and (not cut.talent or HasTalent(cut.talent))
+      and (not cut.glow or GlowAtCast(cut.glow)) then
+      other.start = other.start - cut.seconds
     end
   end
 end
@@ -1399,6 +1413,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     if id then
       glowEvents = glowEvents + 1
       glowSeen[id] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil
+      glowNow[id] = glowSeen[id]
+      glowLastOn[id] = GetTime()
     end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)

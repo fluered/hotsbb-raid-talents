@@ -73,7 +73,11 @@ const SPEC = {
     reapers_mark: { model: 'fixed', base: 45 },
     remorseless_winter: { model: 'fixed', base: 20 },
   },
-  rechargeCuts: [],
+  // Frostbound Will: Howling Blast with Rime takes 6s off Empower Rune Weapon's recharge
+  // (sc_death_knight.cpp, cooldown.empower_rune_weapon->adjust; a flat time, not hasted).
+  rechargeCuts: [
+    { cast: 'howling_blast', spell: 'empower_rune_weapon', seconds: 6, talent: 1238680, glow: 'rime' },
+  ],
   // Buffs that follow from my own casts. Breath of Sindragosa can be extended, so its
   // timer is a lower bound; the list only asks "not already up" on the Breath line itself,
   // where the cooldown decides anyway.
@@ -353,7 +357,11 @@ function emit(spec, lists, hash) {
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
-  out.push('    rechargeCuts = {},');
+  out.push('    rechargeCuts = {');
+  for (const c of spec.rechargeCuts) {
+    out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}, talent = ${c.talent}, glow = ${luaStr(c.glow)} },`);
+  }
+  out.push('    },');
   out.push('    buffs = {');
   for (const [k, b] of Object.entries(spec.buffs)) {
     out.push(`      ${luaKey(k)} = { gain = { ${b.gain.map(luaStr).join(', ')} }, duration = ${b.duration} },`);
