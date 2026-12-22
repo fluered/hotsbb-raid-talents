@@ -31,7 +31,7 @@ _G.HotsBBRotationBloodDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Blood DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbb why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Blood DK 2026-12-21 #1"
+local BUILD = "Blood DK 2026-12-21 #2"
 
 local DEFAULTS = {
   enabled = true,
@@ -320,7 +320,12 @@ local function OnPlayerCast(spellID)
   local id = plain(spellID)
   local token = TokenFor(id)
   if not token then
-    table.insert(unknownCasts, 1, { id = id, name = id and SpellName(id), at = GetTime(), gcd = GCDLeft() })
+    -- Procs fire many of these; keep one line per spell, with a count.
+    local count = 1
+    for i, u in ipairs(unknownCasts) do
+      if id and u.id == id then count = u.count + 1; table.remove(unknownCasts, i) break end
+    end
+    table.insert(unknownCasts, 1, { id = id, name = id and SpellName(id), at = GetTime(), gcd = GCDLeft(), count = count })
     unknownCasts[13] = nil
     return
   end
@@ -1422,7 +1427,7 @@ local function BuildWhy()
   Add("Casts of mine that matched no rotation spell, newest first:")
   if #unknownCasts == 0 then Add("  none") end
   for _, u in ipairs(unknownCasts) do
-    Add(("  %.1fs ago  %s (%s)"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game"))
+    Add(("  %.1fs ago  %s (%s)%s"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game", (u.count or 1) > 1 and (", " .. u.count .. " times") or ""))
   end
   Add("")
   Add("Buffs:")

@@ -89,7 +89,7 @@ HotsBBBloodRules = {
         { spell = "marrowrend", cond = {"lt",{"counter","bone_shield"},{"num",6}}, raw = "marrowrend,if=buff.bone_shield.stack<6" },
         { spell = "death_and_decay", cond = {"glow","crimson_scourge"}, raw = "any_dnd,if=buff.crimson_scourge.remains" },
         { spell = "blood_boil", cond = {"glow","boiling_point"}, raw = "blood_boil,if=buff.boiling_point.up" },
-        { spell = "marrowrend", cond = {"eq",{"unk"},{"num",10}}, raw = "marrowrend,if=buff.blood_debt.stack=10" },
+        { spell = "marrowrend", cond = {"eq",{"if",{"glow","exterminate"},{"num",10},{"num",0}},{"num",10}}, raw = "marrowrend,if=buff.blood_debt.stack=10" },
         { spell = "heart_strike", cond = {"glow","vampiric_strike"}, raw = "heart_strike,if=buff.vampiric_strike.up" },
         { spell = "death_strike", cond = {"or",{"or",{"lt",{"deficit"},{"num",40}},{"lt",{"num",9999},{"num",10}}},{"and",{"buff","essence_of_the_blood_queen","remains"},{"lt",{"buff","essence_of_the_blood_queen","remains"},{"num",8}}}}, raw = "death_strike,if=runic_power.deficit<40|fight_remains<10|(buff.essence_of_the_blood_queen.remains&buff.essence_of_the_blood_queen.remains<8)" },
         { spell = "consumption", raw = "consumption,empower_to=1" },

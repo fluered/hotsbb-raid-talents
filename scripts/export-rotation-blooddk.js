@@ -223,6 +223,9 @@ function makeCompiler(spec, variables) {
     }
     // Bone Shield: hits I cannot see take stacks away, so "up" and the stack count come from
     // an upper bound; its time left is my own timer (always read next to "not up").
+    // Blood Debt (a set bonus) is spent by Marrowrend at 10 stacks. The only thing that lights
+    // Marrowrend up is that or Exterminate, and either way the list wants Marrowrend.
+    if (id === 'buff.blood_debt.stack') return ['if', ['glow', 'exterminate'], ['num', 10], ['num', 0]];
     if (id === 'buff.bone_shield.up') return ['gt', ['counter', 'bone_shield'], ['num', 0]];
     if (p[0] === 'debuff' && p.length === 3 && spec.buffs[p[1]] && (p[2] === 'up' || p[2] === 'remains')) return ['buff', p[1], p[2]];
     // Every source of the plague is a cast of mine, so my timer being down means none is
