@@ -36,7 +36,7 @@ HotsBBBloodRules = {
       dancing_rune_weapon = { gain = { "dancing_rune_weapon" }, duration = 8 },
       gift_of_the_sanlayn = { gain = { "dancing_rune_weapon" }, duration = 8, talent = 434152 },
       death_and_decay = { gain = { "death_and_decay" }, duration = 10 },
-      reapers_mark_debuff = { gain = { "reapers_mark" }, duration = 12 },
+      reapers_mark_debuff = { gain = { "reapers_mark" }, duration = 12, onTarget = true },
       bone_shield = { gain = { "marrowrend", "deaths_caress", "dancing_rune_weapon" }, duration = 30 },
       essence_of_the_blood_queen = { gain = { "vampiric_strike" }, duration = 20, maxStacks = 7 },
       visceral_strength = { gain = { "death_and_decay" }, duration = 12, talent = 434157 },

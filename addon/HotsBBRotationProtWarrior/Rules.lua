@@ -45,7 +45,7 @@ HotsBBProtWarRules = {
       ravager = { gain = { "ravager" }, duration = 10 },
       champions_spear = { gain = { "champions_spear" }, duration = 4 },
       phalanx = { gain = { "thunder_clap", "thunder_blast" }, duration = 20, lose = { "shield_slam" }, talent = 1269311 },
-      rend_dot = { gain = { "thunder_clap", "thunder_blast" }, duration = 15 },
+      rend_dot = { gain = { "thunder_clap", "thunder_blast" }, duration = 15, onTarget = true },
     },
     glows = {
       revenge = { spells = { 6572 }, max = 1 },

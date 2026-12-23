@@ -36,15 +36,15 @@ HotsBBUnholyRules = {
         spend = { { cast = "scourge_strike", n = 1 }, { cast = "vampiric_strike", n = 1 }, { cast = "soul_reaper", n = 3 } } },
     },
     buffs = {
-      soul_reaper_debuff = { gain = { "soul_reaper" }, duration = 8 },
+      soul_reaper_debuff = { gain = { "soul_reaper" }, duration = 8, onTarget = true },
       dark_transformation = { gain = { "dark_transformation" }, duration = 15, extend = { casts = { "death_coil", "epidemic" }, seconds = 1 } },
       army_of_the_dead = { gain = { "army_of_the_dead" }, duration = 30 },
       forbidden_knowledge = { gain = { "army_of_the_dead" }, duration = 30, talent = 1256566 },
       festering_scythe = { gain = { "festering_strike" }, duration = 15, lose = { "festering_scythe" }, talent = 455397 },
       festering_scythe_tt = { gain = { "festering_scythe" }, duration = 25, talent = 455397 },
       essence_of_the_blood_queen = { gain = { "vampiric_strike" }, duration = 20, maxStacks = 5 },
-      dread_plague = { gain = { "outbreak", "putrefy" }, duration = 24, lose = { "blightfall" } },
-      dread_plague_fresh = { gain = { "outbreak" }, duration = 8, lose = { "blightfall" } },
+      dread_plague = { gain = { "outbreak", "putrefy" }, duration = 24, lose = { "blightfall" }, onTarget = true },
+      dread_plague_fresh = { gain = { "outbreak" }, duration = 8, lose = { "blightfall" }, onTarget = true },
       blightfall = { gain = { "dark_transformation" }, duration = 45, lose = { "blightfall" }, talent = 1271974 },
     },
     glows = {

@@ -65,7 +65,7 @@ const SPEC = {
   // Buffs that follow from my own casts.
   buffs: {
     // Death Coil and Epidemic each add a second while it runs (Eternal Agony).
-    soul_reaper_debuff: { gain: ['soul_reaper'], duration: 8 },
+    soul_reaper_debuff: { gain: ['soul_reaper'], duration: 8, onTarget: true },
     dark_transformation: { gain: ['dark_transformation'], duration: 15, extend: { casts: ['death_coil', 'epidemic'], seconds: 1 } },
     army_of_the_dead: { gain: ['army_of_the_dead'], duration: 30 },
     forbidden_knowledge: { gain: ['army_of_the_dead'], duration: 30, talent: 1256566 },
@@ -74,9 +74,9 @@ const SPEC = {
     festering_scythe_tt: { gain: ['festering_scythe'], duration: 25, talent: 455397 },
     essence_of_the_blood_queen: { gain: ['vampiric_strike'], duration: 20, maxStacks: 5 },
     // Outbreak applies it, and so does Putrefy with Blightburst; Blightfall uses it up.
-    dread_plague: { gain: ['outbreak', 'putrefy'], lose: ['blightfall'], duration: 24 },
+    dread_plague: { gain: ['outbreak', 'putrefy'], lose: ['blightfall'], duration: 24, onTarget: true },
     // Just applied by my own Outbreak: certainly up, whatever Blizzard's suggestion says.
-    dread_plague_fresh: { gain: ['outbreak'], lose: ['blightfall'], duration: 8 },
+    dread_plague_fresh: { gain: ['outbreak'], lose: ['blightfall'], duration: 8, onTarget: true },
     // Dark Transformation's button becomes Blightfall until that is pressed.
     blightfall: { gain: ['dark_transformation'], lose: ['blightfall'], duration: 45, talent: 1271974 },
   },
@@ -412,6 +412,7 @@ function emit(spec, lists, hash) {
     if (b.lose) f.push(`lose = { ${b.lose.map(luaStr).join(', ')} }`);
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
+    if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }

@@ -29,7 +29,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-23 #5"
+local BUILD = "Prot Warrior 2026-12-23 #6"
 
 local DEFAULTS = {
   enabled = true,

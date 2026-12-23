@@ -61,7 +61,7 @@ const SPEC = {
     // Thunder Clap readies it, the next Shield Slam uses it.
     phalanx: { gain: ['thunder_clap', 'thunder_blast'], lose: ['shield_slam'], duration: 20, talent: 1269311 },
     // Thunder Clap puts Rend on what it hits.
-    rend_dot: { gain: ['thunder_clap', 'thunder_blast'], duration: 15 },
+    rend_dot: { gain: ['thunder_clap', 'thunder_blast'], duration: 15, onTarget: true },
   },
   // Procs read from the client: the button glowing, or having turned into another spell.
   glows: {

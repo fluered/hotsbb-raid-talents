@@ -50,7 +50,7 @@ const SPEC = {
     gift_of_the_sanlayn: { gain: ['dancing_rune_weapon'], duration: 8, talent: 434152 },
     death_and_decay: { gain: ['death_and_decay'], duration: 10 },
     // The mark bursts at 12s at the latest (sooner at full stacks or on death).
-    reapers_mark_debuff: { gain: ['reapers_mark'], duration: 12 },
+    reapers_mark_debuff: { gain: ['reapers_mark'], duration: 12, onTarget: true },
     bone_shield: { gain: ['marrowrend', 'deaths_caress', 'dancing_rune_weapon'], duration: 30 },
     essence_of_the_blood_queen: { gain: ['vampiric_strike'], duration: 20, maxStacks: 7 },
     // Death and Decay cast on a Crimson Scourge proc. Kept for every Death and Decay: a
@@ -380,6 +380,7 @@ function emit(spec, lists, hash) {
     if (b.lose) f.push(`lose = { ${b.lose.map(luaStr).join(', ')} }`);
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
+    if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
