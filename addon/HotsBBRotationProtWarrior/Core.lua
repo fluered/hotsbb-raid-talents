@@ -502,7 +502,7 @@ local function ExactCooldown(token, id)
   end
   -- A single cooldown the rules can time from my cast (Bestial Wrath, Wild Thrash).
   local model, cast = rules.cooldownModel[token], lastCast[token]
-  if depleted and not exact.remains and model and cast then
+  if depleted and not exact.remains and model and cast and not model.min then
     local length = snapshot[token] and snapshot[token].duration
     if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
     -- A buff of mine that halves this cooldown while it is up (Avatar and Thunder Clap).
@@ -968,6 +968,7 @@ local function BuildEnv(blizzardToken)
       maxCharges = maxCharges or snap.maxCharges or 1,
       duration = snap.duration,
       sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
+      minLength = model and model.min,
       model = model and model.model,
     }
   end

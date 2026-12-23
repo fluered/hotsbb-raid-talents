@@ -66,6 +66,8 @@ local function cooldownValue(env, token, field)
         -- Counted from my own cast. Always an upper bound (resets and reductions only
         -- shorten it); a lower bound too when the rules say nothing shortens this one.
         hi = math.max(EPS, recharge - cd.sinceCast)
+        -- Spending shortens it (Anger Management), but never below minLength.
+        if cd.minLength then lo = math.max(EPS, cd.minLength - cd.sinceCast) end
         if cd.model == "fixed" then
           lo = hi
         elseif cd.model == "hasted" then
