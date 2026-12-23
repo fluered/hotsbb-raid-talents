@@ -33,6 +33,7 @@ HotsBBProtWarRules = {
     hiddenBy = { thunder_clap = "thunder_blast" },
     aliases = {  },
     noWait = {  },
+    usableDuring = {  },
     altSpell = {  },
     counters = {
       colossal_might = { max = 10, duration = 24,

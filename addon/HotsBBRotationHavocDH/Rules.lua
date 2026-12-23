@@ -33,6 +33,7 @@ HotsBBHavocRules = {
     hiddenBy = { chaos_strike = "annihilation", blade_dance = "death_sweep", eye_beam = "abyssal_gaze", throw_glaive = "reavers_glaive" },
     aliases = {  },
     noWait = {  },
+    usableDuring = { felblade = "retreated" },
     altSpell = {  },
     counters = {
       ds_annihilation = { max = 1, duration = 30,
@@ -62,10 +63,10 @@ HotsBBHavocRules = {
     },
     lists = {
       default = {
+        { spell = "vengeful_retreat", cond = {"or",{"and",{"and",{"and",{"lt",{"num",0},{"num",0.3}},{"cd","metamorphosis","remains"}},{"lt",{"cd","eye_beam","remains"},{"mul",{"gcd"},{"num",0.3}}}},{"not",{"buff","initiative","up"}}},{"and",{"and",{"and",{"cd","metamorphosis","up"},{"cd","eye_beam","remains"}},{"cd","blade_dance","remains"}},{"not",{"buff","eternal_hunt","up"}}}}, raw = "vengeful_retreat,use_off_gcd=1,if=gcd.remains<0.3&cooldown.metamorphosis.remains&cooldown.eye_beam.remains<gcd.max*0.3&!buff.initiative.up|cooldown.metamorphosis.up&cooldown.eye_beam.remains&cooldown.blade_dance.remains&!buff.eternal_hunt.up" },
         { spell = "immolation_aura", cond = {"and",{"and",{"talent",452409},{"talent",427775}},{"lt",{"cd","metamorphosis","remains"},{"mul",{"gcd"},{"num",3}}}}, raw = "immolation_aura,if=talent.violent_transformation&talent.a_fire_inside&cooldown.metamorphosis.remains<gcd.max*3" },
         { spell = "metamorphosis", cond = {"and",{"and",{"or",{"not",{"talent",388112}},{"and",{"not",{"cd","blade_dance","up"}},{"gt",{"cd","eye_beam","remains"},{"num",8}}}},{"not",{"and",{"glow","death_sweep"},{"gt",{"counter","ds_death_sweep"},{"num",0}}}}},{"not",{"and",{"glow","annihilation"},{"gt",{"counter","ds_annihilation"},{"num",0}}}}}, raw = "metamorphosis,if=(!talent.chaotic_transformation|!cooldown.blade_dance.up&cooldown.eye_beam.remains>8)&!action.death_sweep.demonsurge_available&!action.annihilation.demonsurge_available" },
         { spell = "the_hunt", cond = {"and",{"or",{"or",{"or",{"not",{"talent",1270898}},{"and",{"lt",{"cd","eye_beam","remains"},{"num",10}},{"gt",{"cd","metamorphosis","remains"},{"num",15}}}},{"and",{"not",{"cd","eye_beam","up"}},{"cd","metamorphosis","up"}}},{"not",{"talent",452402}}},{"not",{"glow","reavers_glaive"}}}, raw = "the_hunt,if=(!talent.eternal_hunt|cooldown.eye_beam.remains<10&cooldown.metamorphosis.remains>15|!cooldown.eye_beam.up&cooldown.metamorphosis.up|!hero_tree.felscarred)&!buff.reavers_glaive.up" },
-        { spell = "vengeful_retreat", cond = {"or",{"and",{"and",{"and",{"lt",{"num",0},{"num",0.3}},{"cd","metamorphosis","remains"}},{"lt",{"cd","eye_beam","remains"},{"mul",{"gcd"},{"num",0.3}}}},{"not",{"buff","initiative","up"}}},{"and",{"and",{"and",{"cd","metamorphosis","up"},{"cd","eye_beam","remains"}},{"cd","blade_dance","remains"}},{"not",{"buff","eternal_hunt","up"}}}}, raw = "vengeful_retreat,use_off_gcd=1,if=gcd.remains<0.3&cooldown.metamorphosis.remains&cooldown.eye_beam.remains<gcd.max*0.3&!buff.initiative.up|cooldown.metamorphosis.up&cooldown.eye_beam.remains&cooldown.blade_dance.remains&!buff.eternal_hunt.up" },
         { spell = "felblade", cond = {"buff","retreated","up"}, raw = "felblade,if=buff.retreated.up" },
         { spell = "reavers_glaive", cond = {"and",{"buff","rending_strike","down"},{"buff","glaive_flurry","down"}}, raw = "reavers_glaive,if=buff.rending_strike.down&buff.glaive_flurry.down" },
         { spell = "annihilation", cond = {"or",{"and",{"and",{"buff","rending_strike","up"},{"buff","glaive_flurry","down"}},{"lt",{"num",1},{"num",2}}},{"and",{"buff","rending_strike","up"},{"ge",{"enemies"},{"num",2}}}}, raw = "annihilation,if=buff.rending_strike.up&buff.glaive_flurry.down&debuff.reavers_mark.stack<2|buff.rending_strike.up&active_enemies>=2" },

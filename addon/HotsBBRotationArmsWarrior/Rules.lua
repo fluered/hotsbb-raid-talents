@@ -35,6 +35,7 @@ HotsBBArmsWarRules = {
     hiddenBy = { slam = "heroic_strike" },
     aliases = {  },
     noWait = {  },
+    usableDuring = {  },
     altSpell = {  },
     counters = {
       colossal_might = { max = 10, duration = 24,

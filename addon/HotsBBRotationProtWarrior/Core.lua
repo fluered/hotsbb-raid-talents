@@ -29,7 +29,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-22 #2"
+local BUILD = "Prot Warrior 2026-12-22 #3"
 
 local DEFAULTS = {
   enabled = true,
@@ -927,6 +927,10 @@ local function BuildEnv(blizzardToken)
   end
 
   function env.cooldown(token)
+    -- While a button is another spell (Blade Dance as Death Sweep), its cooldown is that
+    -- spell's: the client may answer for the plain one as if it were ready.
+    local turned = rules.hiddenBy and rules.hiddenBy[token]
+    if turned and rules.spells[turned] and GlowStacks(turned) > 0 then token = turned end
     local ids = rules.spells[token]
     if not ids then return nil end
     local depleted, recharging, maxCharges = ReadCooldown(ids[1])
@@ -1000,7 +1004,11 @@ local function BuildEnv(blizzardToken)
     local alt = rules.altSpell and rules.altSpell[token]
     if alt and GlowStacks(alt.glow) > 0 then return true end -- the button is the proc's spell now
     for _, id in ipairs(LiveIds(token)) do
-      if plain(C_Spell.IsSpellUsable(id)) and not ShortOfPower(id) then
+      -- A spell the game calls unusable for a moment that is over by the next press
+      -- (Felblade while Vengeful Retreat's leap is still in the air).
+      local during = rules.usableDuring and rules.usableDuring[token]
+      local soon = during and select(2, env.buffRemains(during)) > 0
+      if (soon or plain(C_Spell.IsSpellUsable(id))) and not ShortOfPower(id) then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
         if not depleted or ExactCooldown(token, id).ready then return true end

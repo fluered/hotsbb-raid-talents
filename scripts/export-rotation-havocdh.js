@@ -101,6 +101,7 @@ const SPEC = {
     abyssal_gaze: { glow: 'abyssal_gaze' }, reavers_glaive: { glow: 'reavers_glaive' },
   },
   hiddenBy: { chaos_strike: 'annihilation', blade_dance: 'death_sweep', eye_beam: 'abyssal_gaze', throw_glaive: 'reavers_glaive' },
+  usableDuring: { felblade: 'retreated' },
   passiveWith: {},
   aliases: {},
   noWait: [],
@@ -140,7 +141,15 @@ const SPEC = {
     // get back in. Also asked for by the player; the sim does not model the distance.
     const lines = text.split('\n');
     const i = lines.findIndex(l => l.startsWith(from));
-    lines.splice(i + 1, 0, 'actions+=/felblade,if=buff.retreated.up');
+    const retreat = lines[i];
+    lines[i] = 'actions+=/felblade,if=buff.retreated.up';
+    // Vengeful Retreat is off the global cooldown. The sim fires such a line during the
+    // global cooldown of the press before it, so it goes off ahead of whatever on-cooldown
+    // spell would be next, even one higher in the list (Metamorphosis in the opener). An
+    // icon that reads the list top to bottom gets the same order with the line moved to the top.
+    const first = lines.findIndex(l => l.startsWith('actions+=/') && !/^actions\+=\/(auto_attack|retarget_auto_attack)/.test(l));
+    if (first < 0 || first > i) throw new Error('Havoc list has changed shape');
+    lines.splice(first, 0, retreat);
     return lines.join('\n');
   },
   skipLists: ['precombat', 'items'],
@@ -417,6 +426,7 @@ function emit(spec, lists, hash) {
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
+  out.push(`    usableDuring = { ${Object.entries(spec.usableDuring || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   if (spec.powerFreeGlow) out.push(`    powerFreeGlow = ${luaStr(spec.powerFreeGlow)},`);
   out.push(`    altSpell = { ${Object.entries(spec.altSpell).map(([k, v]) => `${luaKey(k)} = { glow = ${luaStr(v.glow)}, spell = ${v.spell} }`).join(', ')} },`);
   out.push('    counters = {');

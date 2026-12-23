@@ -32,6 +32,7 @@ HotsBBFuryWarRules = {
     hiddenBy = { thunder_clap = "thunder_blast", bloodthirst = "bloodbath", raging_blow = "crushing_blow" },
     aliases = {  },
     noWait = { rampage = true },
+    usableDuring = {  },
     altSpell = {  },
     counters = {
       whirlwind = { max = 4, duration = 20,

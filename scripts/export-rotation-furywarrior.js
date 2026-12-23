@@ -301,7 +301,7 @@ function makeCompiler(spec, variables) {
 }
 
 function compileSpec(spec, aplText) {
-  const parsed = parseApl(aplText);
+  const parsed = parseApl(spec.patchApl ? spec.patchApl(aplText) : aplText);
   const variables = {};
   for (const lines of Object.values(parsed)) for (const line of lines) {
     if (line.action === 'variable' && !(line.options.name in variables)) variables[line.options.name] = line.options;
@@ -372,6 +372,7 @@ function emit(spec, lists, hash) {
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
+  out.push(`    usableDuring = { ${Object.entries(spec.usableDuring || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   if (spec.powerFreeGlow) out.push(`    powerFreeGlow = ${luaStr(spec.powerFreeGlow)},`);
   out.push(`    altSpell = { ${Object.entries(spec.altSpell).map(([k, v]) => `${luaKey(k)} = { glow = ${luaStr(v.glow)}, spell = ${v.spell} }`).join(', ')} },`);
   out.push('    counters = {');
