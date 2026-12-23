@@ -1,0 +1,1670 @@
+-- HotsBB Rotation - Arms Warrior — next-cast icon for Arms Warrior, driven by
+-- SimulationCraft's priority list (Rules.lua, generated) and settled by Blizzard's Assisted
+-- Combat where the client hides the state the list asks about. Engine.lua holds the rule
+-- logic; this file is the WoW side: what can still be read in combat, cast tracking, the
+-- icon, slash commands. A separate addon from HotsBB Rotation (Beast Mastery): own globals,
+-- own saved settings, own /hba command. It started as a copy of the Arms Warrior addon's Core.lua.
+--
+-- Arms Warrior-specific reads, all reported by /hba why so a dummy test shows which ones work:
+--   C_SpellActivationOverlay.IsSpellOverlayed  Sudden Doom, from the button glow
+--   C_Spell.GetOverrideSpell                   a button that has become another spell:
+--   UnitPower, C_Spell.IsSpellUsable          rage, or which spells are affordable
+--   C_Spell.IsSpellInRange(Mortal Strike, unit)  which enemies are in melee, for the count
+--
+-- What is read in combat, and nothing else:
+--   C_AssistedCombat.GetNextCastSpell()       Blizzard's own suggestion
+--   C_Spell.IsSpellUsable(id)                 usable right now (resources, pet, target)
+--   C_Spell.GetSpellCooldown(id).isActive /   documented NeverSecret: on cooldown yes/no,
+--     .isOnGCD, GetSpellCharges(id).isActive    only the GCD yes/no, below max charges yes/no
+--   UNIT_SPELLCAST_SUCCEEDED for "player"     my own casts (cooldown and buff timers are
+--                                             counted from these, locally)
+-- Cooldown lengths, haste and talents are snapshotted out of combat, when they are plain.
+
+local ADDON_NAME = ...
+
+local Engine = HotsBBArmsWarEngine
+local HBR = {}
+_G.HotsBBRotationArmsWarrior = HBR
+
+local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
+local UPDATE_INTERVAL = 0.1
+-- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
+local BUILD = "Arms Warrior 2026-12-22 #1"
+
+local DEFAULTS = {
+  enabled = true,
+  locked = false,
+  scale = 1,
+  enemies = "auto",     -- "auto" (hostile nameplates in combat) or a fixed number
+  showBlizzard = true,  -- small icon with Blizzard's pick when the sim rule overrides it
+  showKeybind = true,   -- the key bound to the suggested spell, in the icon's corner
+  showGCD = true,       -- global cooldown swipe over the icon
+  point = { "CENTER", "CENTER", 0, -140 },
+}
+
+local db
+local rules            -- HotsBBArmsWarRules[specID] for the active spec, or nil
+local idToToken = {}   -- spellID -> APL token
+local nameToToken = {} -- localized spell name -> APL token (for IDs the data does not list)
+local talents = {}     -- [spellID] = true for every talent taken
+local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
+local gcdMax = 1.5
+local lastCast = {}    -- [token] = GetTime() of my last successful cast
+local history = {}     -- my recent rotation casts for /hba why, newest first
+local frame            -- the icon
+local shownLog = {}    -- what the icon showed and since when, newest first
+local gcdLength, gcdLengthAt -- the GCD as last reported by the client, and when
+local chargeCount = {} -- [token] = { count, start }: charges counted from my casts
+local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
+local prevGcd = {}     -- most recent rotation casts, newest first
+local buffStacks = {}  -- [buff name] = stacks my own casts have built
+local counters = {}    -- [counter name] = { lo, hi, at }: a hidden stack count, as a range
+local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
+local lastError        -- text of the most recent evaluation error, shown by /hba why
+local retryAt = 0      -- after an error, show Blizzard's pick until this time, then try again
+local lastErrorPrint = 0
+local countReadable = true -- false when the client would not say which nameplates are hostile / in combat
+
+local GCD_SPELL = 61304  -- Blizzard's dummy spell that carries the global cooldown
+local onGCD = {}         -- [spellID] = isOnGCD as of the last SPELL_UPDATE_COOLDOWN
+local flagsAt = 0        -- when that was
+local heldShort = {}     -- [spellID] = true: short of focus earlier in this GCD (see ShortOfPower)
+
+local function Print(msg) print(CHAT_PREFIX .. msg) end
+
+-- A value the client marked secret cannot be compared or branched on; treat it as absent.
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+-- ── Spell identity ───────────────────────────────────────────────────────────
+
+local function SpellName(id)
+  local name = C_Spell.GetSpellName and C_Spell.GetSpellName(id)
+  return plain(name)
+end
+
+local function BuildSpellMaps()
+  wipe(idToToken)
+  wipe(nameToToken)
+  if not rules then return end
+  for token, ids in pairs(rules.spells) do
+    for _, id in ipairs(ids) do
+      idToToken[id] = token
+      local name = SpellName(id)
+      if name then nameToToken[name] = token end
+    end
+  end
+  for id, token in pairs(rules.aliases or {}) do idToToken[id] = token end
+end
+
+-- Blizzard and cast events may report an override or a sibling ID of a rotation spell
+-- (Arcane Shot for Cobra Shot, a hero-talent variant). Match by ID, then by what the ID
+-- overrides to, then by the client's own name for it — never by a hardcoded English name.
+local function TokenFor(spellID)
+  if not spellID then return nil end
+  local token = idToToken[spellID]
+  if token then return token end
+  local override = C_Spell.GetOverrideSpell and plain(C_Spell.GetOverrideSpell(spellID))
+  if override and idToToken[override] then return idToToken[override] end
+  local name = SpellName(spellID)
+  return name and nameToToken[name] or nil
+end
+
+-- ── Out-of-combat snapshots ──────────────────────────────────────────────────
+
+local function RefreshTalents()
+  local found = {}
+  local configID = C_ClassTalents and C_ClassTalents.GetActiveConfigID and C_ClassTalents.GetActiveConfigID()
+  local config = configID and C_Traits.GetConfigInfo(configID)
+  if not config then return end
+  for _, treeID in ipairs(config.treeIDs or {}) do
+    for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+      local node = C_Traits.GetNodeInfo(configID, nodeID)
+      -- A hero-tree node only counts while its sub-tree is the selected one.
+      local live = node and node.activeEntry and (node.activeRank or 0) > 0
+        and (not node.subTreeID or node.subTreeActive)
+      if live then
+        local entry = C_Traits.GetEntryInfo(configID, node.activeEntry.entryID)
+        local def = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+        if def and def.spellID then found[def.spellID] = true end
+      end
+    end
+  end
+  -- Keep the previous set if this read came back empty (tree not readable right now).
+  if next(found) then talents = found end
+end
+
+local function HasTalent(spellID)
+  if talents[spellID] then return true end
+  if C_SpellBook and C_SpellBook.IsSpellKnown and plain(C_SpellBook.IsSpellKnown(spellID)) then return true end
+  return IsPlayerSpell and IsPlayerSpell(spellID) or false
+end
+
+local function SnapshotSpells()
+  if not rules or InCombatLockdown() then return end
+  for token, ids in pairs(rules.spells) do
+    local id = ids[1]
+    local snap = snapshot[token] or {}
+    local charges = C_Spell.GetSpellCharges(id)
+    local duration = charges and plain(charges.cooldownDuration)
+    snap.maxCharges = charges and plain(charges.maxCharges) or 1
+    if not duration or duration <= 0 then
+      -- GetSpellBaseCooldown is an old global the client may drop; the rules carry the
+      -- base cooldown from simc's spell data for the spells whose timing matters.
+      local base = GetSpellBaseCooldown and plain(GetSpellBaseCooldown(id))
+      local model = rules.cooldownModel[token]
+      duration = base and base > 0 and base / 1000 or (model and model.base) or nil
+    end
+    -- The client's base figure leaves out what talents take off it.
+    local fixed = rules.cooldownModel[token]
+    if fixed and fixed.model == "fixed" then
+      duration = fixed.base - (fixed.cut and HasTalent(fixed.cut.talent) and fixed.cut.seconds or 0)
+    end
+    snap.duration = duration
+    snapshot[token] = snap
+  end
+  local haste = plain(UnitSpellHaste("player")) or 0
+  gcdMax = math.max(0.75, 1.5 / (1 + haste / 100))
+end
+
+local function LoadSpec()
+  -- The bare globals are deprecated wrappers that are not always loaded.
+  local spec = C_SpecializationInfo or {}
+  local getIndex = spec.GetSpecialization or GetSpecialization
+  local getInfo = spec.GetSpecializationInfo or GetSpecializationInfo
+  local specIndex = getIndex and getIndex()
+  local specID = specIndex and getInfo and getInfo(specIndex)
+  rules = specID and HotsBBArmsWarRules and HotsBBArmsWarRules[specID] or nil
+  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffStacks); wipe(counters); wipe(onGCD)
+  lastPressAt = nil
+  wipe(chargeCount)
+  -- history and shownLog are kept: a loading screen must not empty the /hba why report.
+  if shownLog[1] then shownLog[1].label = "(loading screen or talent change)" end
+  BuildSpellMaps()
+  RefreshTalents()
+  SnapshotSpells()
+end
+
+-- ── Cast tracking ────────────────────────────────────────────────────────────
+
+local function SortedKeys(t)
+  local keys = {}
+  for key in pairs(t) do keys[#keys + 1] = key end
+  table.sort(keys)
+  return keys
+end
+
+local function Contains(list, value)
+  if list then
+    for _, v in ipairs(list) do if v == value then return true end end
+  end
+  return false
+end
+
+-- Barbed Shot and Kill Command charges, counted from my own casts because the client hides
+-- the numbers. What it does reveal (nothing left / full / neither) corrects the count on
+-- every read, so an error lasts at most one recharge.
+local function RechargeTime(token)
+  local snap = snapshot[token]
+  local duration = snap and snap.duration
+  if not duration then return nil end
+  -- The GCD shrinks with haste exactly as these recharges do, and the client reveals it.
+  if gcdLength and GetTime() - gcdLengthAt < 5 and gcdLength > 0.75 then
+    duration = duration * gcdLength / gcdMax
+  end
+  return duration
+end
+
+local ReadCooldown, GCDLeft, GCDRunning
+local CHARGE_GRACE = 0.3
+
+-- When the client last really said a spell is on cooldown. During a GCD that is the last
+-- SPELL_UPDATE_COOLDOWN, which does not fire when a cooldown simply runs out: a spell that
+-- comes back mid-GCD keeps reading as down until the GCD ends.
+local function DownSeenAt()
+  return GCDRunning() and flagsAt or GetTime()
+end
+
+local function SyncCharges(token, depleted, recharging, max)
+  local duration = RechargeTime(token)
+  if not max or max < 2 or not duration then return nil end
+  local now, c = GetTime(), chargeCount[token]
+  if not recharging then
+    c = { count = max }
+    chargeCount[token] = c
+    return c, duration
+  end
+  if not c then
+    c = { count = depleted and 0 or 1, start = now } -- joined midway: assume it just began
+    chargeCount[token] = c
+  end
+  -- Haste changed mid-recharge: what is done stays done, only the rest runs at the new pace.
+  if c.start and c.duration and c.duration ~= duration then
+    c.start = now - (now - c.start) * duration / c.duration
+  end
+  c.duration = duration
+  if c.count >= max then
+    -- No longer full: a cast is on its way to being confirmed.
+    c.count, c.start, c.spentAt = max - 1, now, now
+  end
+  if depleted and c.count > 0 then
+    c.count, c.spentAt = 0, now
+  elseif not depleted and c.count == 0 then
+    -- Seen coming back: the next recharge started when this one was due, as far as that fits
+    -- between the last time it was seen down and now.
+    c.count, c.start = 1, math.min(now, math.max(c.start + duration, c.downAt or now))
+  end
+  if depleted then c.downAt = DownSeenAt() end
+  -- Should be back and was seen still down after that: stop predicting until it is.
+  c.overdue = (depleted and c.downAt or now) > c.start + duration + CHARGE_GRACE
+  return c, duration
+end
+
+-- Every spell, every time: a change nobody looked at would be dated wrong later.
+local function SyncAllCharges()
+  if not rules then return end
+  for token, ids in pairs(rules.spells) do
+    local depleted, recharging, max = ReadCooldown(ids[1])
+    SyncCharges(token, depleted, recharging, max)
+  end
+end
+
+-- [spellID] = when its button was last seen glowing (kept current while it glows).
+local glowLastOn = {}
+local glowNow = {}
+
+-- The proc was up for a cast that has just gone off: glowing now, or until a moment ago.
+local function GlowAtCast(name)
+  local glow = rules.glows and rules.glows[name]
+  local now = GetTime()
+  for _, id in ipairs(glow and glow.spells or {}) do
+    if glowNow[id] or (glowLastOn[id] and now - glowLastOn[id] < 1.0) then return true end
+  end
+  return false
+end
+
+local function CountChargeSpent(token)
+  local c = chargeCount[token]
+  if c then
+    local now = GetTime()
+    if c.spentAt and now - c.spentAt < 0.5 then
+      c.spentAt = nil -- already taken off when the client's flags changed
+    else
+      if not c.start then c.start = now end
+      local due = c.start + (c.duration or 0)
+      if c.count == 0 and due - now < 0.5 then
+        -- Pressed the moment it came back, before that was seen: the next recharge has
+        -- been running since then. (Due much later means a reset, which keeps the progress.)
+        c.start = math.min(now, due)
+      end
+      c.count = math.max(0, c.count - 1)
+    end
+  end
+  for _, cut in ipairs(rules.rechargeCuts or {}) do
+    local other = cut.cast == token and chargeCount[cut.spell]
+    if other and other.start and (not cut.talent or HasTalent(cut.talent))
+      and (not cut.glow or GlowAtCast(cut.glow)) then
+      other.start = other.start - cut.seconds
+    end
+  end
+end
+
+local unknownCasts = {} -- my recent casts that matched no rotation spell, for /hba why
+
+local function OnPlayerCast(spellID)
+  if not rules then return end
+  local id = plain(spellID)
+  local token = TokenFor(id)
+  if not token then
+    -- Procs fire many of these; keep one line per spell, with a count.
+    local count = 1
+    for i, u in ipairs(unknownCasts) do
+      if id and u.id == id then count = u.count + 1; table.remove(unknownCasts, i) break end
+    end
+    table.insert(unknownCasts, 1, { id = id, name = id and SpellName(id), at = GetTime(), gcd = GCDLeft(), count = count })
+    unknownCasts[13] = nil
+    return
+  end
+  -- A spell a talent made passive still reports casts (Remorseless Winter with Frozen
+  -- Dominion pulses about once a second); those are not presses.
+  local passive = rules.passiveWith and rules.passiveWith[token]
+  if passive and HasTalent(passive) then return end
+  local now = GetTime()
+  lastCast[token] = now
+  lastPressAt = now
+  wipe(heldShort) -- whatever was short before this cast paid or brought focus is out of date
+  CountChargeSpent(token)
+  local press = { token = token, at = now }
+  table.insert(history, 1, press)
+  -- The icon moves on as soon as the press starts the GCD, before the cast is confirmed,
+  -- so look up what it showed when that GCD began.
+  local left = GCDLeft()
+  local began = left > 0 and now + left - (gcdLength or gcdMax) or now
+  for _, shown in ipairs(shownLog) do
+    if shown.since < began - 0.02 then
+      press.shown, press.source, press.targets = shown.label, shown.source, shown.targets
+      press.shownFor = began - shown.since
+      break
+    end
+  end
+  history[31] = nil
+  table.insert(prevGcd, 1, token)
+  prevGcd[4] = nil
+  for name, buff in pairs(rules.buffs) do
+    local up = buffStart[name] and now - buffStart[name] < buff.duration
+    if Contains(buff.lose, token) then buffStart[name], buffStacks[name], up = nil, nil, false end
+    if up and buff.extend and Contains(buff.extend.casts, token) then
+      buffStart[name] = buffStart[name] + buff.extend.seconds
+    end
+    if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
+      buffStacks[name] = math.min(buff.maxStacks or 1, (up and buffStacks[name] or 0) + 1)
+      buffStart[name] = now
+    end
+  end
+  for name, counter in pairs(rules.counters or {}) do
+    local s = counters[name] or { lo = 0, hi = 0 }
+    counters[name] = s
+    if s.at and now - s.at > counter.duration then s.lo, s.hi = 0, 0 end
+    for _, spend in ipairs(counter.spend) do
+      if spend.cast == token then
+        s.lo, s.hi = math.max(0, s.lo - spend.n), math.max(0, s.hi - spend.n)
+      end
+    end
+    for _, gain in ipairs(counter.gain) do
+      if gain.cast == token and (not gain.talent or HasTalent(gain.talent)) then
+        s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
+        s.at = now
+      end
+    end
+  end
+end
+
+-- ── Reading combat state ─────────────────────────────────────────────────────
+
+-- The client documents isOnGCD as trustworthy only while SPELL_UPDATE_COOLDOWN is being
+-- handled, so it is recorded there instead of being read whenever the icon refreshes.
+local function RecordGCDFlags()
+  if not rules then return end
+  flagsAt = GetTime()
+  for _, ids in pairs(rules.spells) do
+    for _, id in ipairs(ids) do
+      local cd = C_Spell.GetSpellCooldown(id)
+      onGCD[id] = cd and plain(cd.isOnGCD) == true or false
+    end
+  end
+end
+
+-- true / false, or nil when the client does not answer.
+function GCDRunning()
+  local cd = C_Spell.GetSpellCooldown(GCD_SPELL)
+  return cd and plain(cd.isActive)
+end
+
+-- Seconds until the next press is possible, and whether that is the client's own figure.
+-- Where the client hides it, it is counted from my last cast with the pre-fight GCD length,
+-- which runs slightly long while haste procs are up.
+function GCDLeft()
+  if GCDRunning() ~= true then return 0, true end
+  local ok, left = pcall(function()
+    return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetRemainingDuration())
+  end)
+  local gotTotal, total = pcall(function()
+    return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetTotalDuration())
+  end)
+  if gotTotal and type(total) == "number" and total > 0 and total <= 1.5 then
+    gcdLength, gcdLengthAt = total, GetTime()
+  end
+  if ok and type(left) == "number" then return math.min(math.max(left, 0), 1.5), true end
+  if not lastPressAt then return 0, false end
+  return math.min(math.max(lastPressAt + gcdMax - GetTime(), 0), gcdMax), false
+end
+
+-- depleted: no charge left / on a real cooldown (the GCD does not count: the icon should
+-- already show the next press while the GCD rolls). recharging: below max charges.
+function ReadCooldown(id)
+  local depleted, recharging, maxCharges = false, false, nil
+  local cd = C_Spell.GetSpellCooldown(id)
+  if cd then
+    local active = plain(cd.isActive)
+    if active == nil then
+      local duration = plain(cd.duration)
+      active = duration ~= nil and duration > 1.5
+    end
+    local gcdOnly = onGCD[id]
+    if gcdOnly == nil then gcdOnly = plain(cd.isOnGCD) == true end
+    -- A recorded flag outlives its GCD; once none is running, "active" is a real cooldown.
+    if gcdOnly and GCDRunning() == false then gcdOnly = false end
+    depleted = active and not gcdOnly or false
+  end
+  local charges = C_Spell.GetSpellCharges(id)
+  if charges then
+    maxCharges = plain(charges.maxCharges)
+    recharging = plain(charges.isActive) == true
+  end
+  return depleted, recharging or depleted, maxCharges
+end
+
+-- The client's own cooldown figures for a spell, as they will stand when the next press
+-- lands. Every field is nil where the client hides it. ready: castable by then.
+-- Charges the client hides are estimated (estimated = true). One due within QUEUE_SLACK of
+-- the press counts as ready: the game queues a press made that early.
+local QUEUE_SLACK = 0.1
+local function ExactCooldown(token, id)
+  local depleted, recharging, maxCharges = ReadCooldown(id)
+  local exact = {}
+  local wait = (GCDLeft())
+  if depleted then
+    local ok, left = pcall(function()
+      return plain(C_Spell.GetSpellCooldownDuration(id, true):GetRemainingDuration())
+    end)
+    if ok and type(left) == "number" and left > 0 then -- 0 would contradict "on cooldown"
+      exact.remains = math.max(0, left - wait)
+      exact.ready = exact.remains == 0
+    end
+  end
+  local info = C_Spell.GetSpellCharges(id)
+  local current, max = info and plain(info.currentCharges), info and plain(info.maxCharges)
+  local start, duration = info and plain(info.cooldownStartTime), info and plain(info.cooldownDuration)
+  if current and max and start and duration and duration > 0 then
+    local charges = current
+    if current < max then
+      charges = current + math.max(0, GetTime() + wait - start) / duration
+    end
+    exact.charges = math.min(max, charges)
+    exact.fullRecharge = (max - exact.charges) * duration
+  else
+    local c, recharge = SyncCharges(token, depleted, recharging, maxCharges)
+    if c and c.start and recharging and not c.overdue then
+      local left = math.max(0, c.start + recharge - GetTime() - wait)
+      if left <= QUEUE_SLACK then left = 0 end
+      exact.estimated = true
+      exact.charges = math.min(maxCharges, c.count + math.max(0, 1 - left / recharge))
+      exact.fullRecharge = left + (maxCharges - c.count - 1) * recharge
+      if depleted and not exact.remains then
+        exact.remains = left
+        exact.ready = left == 0
+      end
+    end
+  end
+  -- A single cooldown the rules can time from my cast (Bestial Wrath, Wild Thrash).
+  local model, cast = rules.cooldownModel[token], lastCast[token]
+  if depleted and not exact.remains and model and cast then
+    local length = snapshot[token] and snapshot[token].duration
+    if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
+    if length and DownSeenAt() < cast + length + CHARGE_GRACE then
+      local left = math.max(0, cast + length - GetTime() - wait)
+      if left <= QUEUE_SLACK then left = 0 end
+      exact.estimated, exact.remains, exact.ready = true, left, left == 0
+    end
+  end
+  return exact
+end
+
+-- Training dummies only carry the in-combat flag on and off, so the flag alone makes the count
+-- jump around (and stay at 1 until something cleaves them). Outside instances, neutral mobs
+-- that share the target's name count without it. Neutral only: hostile neighbours that are
+-- not fighting are packs nobody pulled.
+local function NeutralLookalikeName()
+  if IsInInstance and IsInInstance() then return nil end
+  if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
+  if plain(UnitReaction("target", "player")) ~= 4 then return nil end
+  return plain((UnitName("target")))
+end
+
+-- One nameplate: is it counted, and what the client said about it (nil = would not say).
+local function ReadNameplate(unit, lookalike)
+  local info = {
+    hostile = plain(UnitCanAttack("player", unit)),
+    fighting = plain(UnitAffectingCombat(unit)),
+    dead = plain(UnitIsDead(unit)),
+    reaction = plain(UnitReaction(unit, "player")),
+    name = plain((UnitName(unit))),
+  }
+  info.lookalike = lookalike ~= nil and info.reaction == 4 and info.name == lookalike
+  -- A flag the client will not reveal (nil) is not a "no": count the unit rather than
+  -- quietly collapsing to one target, which would switch the whole rotation to the
+  -- single-target list. The label shows a "?" while that is happening.
+  info.counted = info.hostile ~= false and info.dead ~= true
+    and (info.fighting ~= false or info.lookalike)
+  info.unreadable = info.hostile == nil or info.fighting == nil
+  return info
+end
+
+-- The list switches to its AoE rules at three enemies. The ones that matter are those
+-- standing together where the fight is. No distance is readable, but "is this unit in
+-- range of Mortal Strike" is. (The variable names below say "pet": this file started as a copy
+-- of the Beast Mastery addon, where the pet does the measuring.)
+local PET_COUNT_HOLD = 3 -- seconds to keep the last count while running to a new target
+local NEAR_PET_MEMORY = 3 -- seconds a mob stays counted after it was last in melee range
+local petAttacks         -- unused here; kept so the shared event code below still works
+local petCount, petCountAt, petCountMode
+local nearPetAt = {}       -- [nameplate unit] = when it was last in melee range
+local petCheckWorks = false -- the range check has given a usable answer this session
+
+-- A button that has turned into another spell (Slam into Heroic Strike) stops answering the range question under its own
+-- id, so ask each melee strike and whatever it has turned into, and take the first answer.
+local RANGE_EXTRA = { 7384, 163201 } -- Overpower, Execute
+local function InMelee(unit)
+  local first = rules and rules.rangeSpell
+  if not (first and C_Spell.IsSpellInRange) then return nil end
+  local sawFalse = false
+  local function ask(id)
+    if not id then return nil end
+    local r = plain(C_Spell.IsSpellInRange(id, unit))
+    if r == true or r == 1 then return true end
+    if r ~= nil then sawFalse = true end
+    return nil
+  end
+  local function askBoth(id)
+    if ask(id) then return true end
+    local over
+    if C_Spell.GetOverrideSpell then
+      local ok, o = pcall(C_Spell.GetOverrideSpell, id)
+      if ok then over = plain(o) end
+    end
+    if over and over ~= id and ask(over) then return true end
+    return nil
+  end
+  if askBoth(first) then return true end
+  for _, id in ipairs(RANGE_EXTRA) do
+    if askBoth(id) then return true end
+  end
+  if sawFalse then return false end
+  return nil
+end
+
+-- The range check to count with, or nil. It is trusted only while it says the current
+-- target is in range: that proves the check works at all, and that I am in the pack.
+local function PetRangeCheck()
+  if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
+  if InMelee("target") == true then return { name = "Mortal Strike's range", check = InMelee } end
+  return nil
+end
+
+-- Unit tokens rather than fields on the nameplate frames, which are Blizzard's to rename.
+-- visit(unit, info) is called for every nameplate, for the /hba why report.
+local function AutoCountEnemies(visit)
+  local n = 0
+  local mode = "every nameplate in the fight"
+  local gotAttack, attack = pcall(PetRangeCheck)
+  if not gotAttack then attack = nil end
+  local ok = pcall(function()
+    local unreadable = false
+    if attack then petCheckWorks = true end
+    -- Unflagged lookalikes may be dummies across the room, so the pet's range check has to
+    -- vouch for them. Where that check has never worked the name is all there is to go on,
+    -- and then only during a fight.
+    local lookalike = (attack or not petCheckWorks and plain(UnitAffectingCombat("player")))
+      and NeutralLookalikeName() or nil
+    for i = 1, 40 do
+      local unit = "nameplate" .. i
+      if plain(UnitExists(unit)) then
+        local info = ReadNameplate(unit, lookalike)
+        if info.unreadable then unreadable = true end
+        if attack then
+          info.nearPet = attack.check(unit)
+          -- nil is "could not check", not "far away".
+          -- The attack reaches half as far as the cleave and the pet moves around in a pack,
+          -- so a mob that was in reach a moment ago still counts.
+          if info.nearPet then
+            nearPetAt[unit] = GetTime()
+          elseif info.nearPet == false then
+            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < NEAR_PET_MEMORY
+            if not info.recently then info.counted = false end
+          end
+        end
+        if info.counted then n = n + 1 end
+        if visit then visit(unit, info) end
+      end
+    end
+    countReadable = not unreadable
+  end)
+  if not ok then countReadable = false end
+  if not ok or n < 1 then n = 1 end
+  local now = GetTime()
+  if attack and ok then
+    petCount, petCountAt = n, now
+    mode = "in melee, by " .. attack.name
+  elseif petCount and now - petCountAt < PET_COUNT_HOLD then
+    n, mode = petCount, "in melee, held while changing target"
+  end
+  petCountMode = mode
+  return n
+end
+
+local function CountEnemies()
+  if type(db.enemies) == "number" then return db.enemies end
+  return AutoCountEnemies()
+end
+
+-- ── Arms Warrior reads ──────────────────────────────────────────────────────────────
+
+local glowSeen = {}      -- [spellID] = true while a glow-show event stands for it
+local glowEvents = 0     -- glow events seen this session (0 = the events may not reach addons)
+local powerMaxSnap -- rage cap, read out of combat
+local RUNIC_POWER = 1 -- rage
+
+-- true / false, or nil when the client will not say.
+local function Overlayed(id)
+  local api = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed or IsSpellOverlayed
+  if not api then return nil end
+  local ok, r = pcall(api, id)
+  if not ok then return nil end
+  r = plain(r)
+  if r == nil then return nil end
+  return r == true
+end
+
+-- Has the button turned into the proc's spell? true / false, or nil when the client will not say.
+local function OverrideIs(o)
+  if not o or not (C_Spell and C_Spell.GetOverrideSpell) then return nil end
+  local any
+  for _, base in ipairs(o.bases) do
+    local ok, id = pcall(C_Spell.GetOverrideSpell, base)
+    id = ok and plain(id) or nil
+    if type(id) == "number" then
+      if id == o.to then return true end
+      any = true
+    end
+  end
+  if any then return false end
+  return nil
+end
+
+-- A hidden stack count kept from my own casts, as a range.
+local function CounterRange(name)
+  local counter, s = rules.counters and rules.counters[name], counters[name]
+  if not counter or not s then return 0, 0 end
+  if s.at and GetTime() - s.at > counter.duration then s.lo, s.hi = 0, 0 end
+  return s.lo, s.hi
+end
+
+-- Stacks a proc could have, as a range: up -> 1..max, not up -> 0. Asked in order: has the
+-- button turned into the proc's spell, is it glowing, and last the timer from my own casts.
+local function GlowStacks(name)
+  local glow = rules.glows and rules.glows[name]
+  if not glow then return 0, 0 end
+  local over = OverrideIs(glow.override)
+  if over == true then return 1, glow.max end
+  local answered = over == false
+  for _, id in ipairs(glow.spells) do
+    local r = Overlayed(id)
+    if r == true then return 1, glow.max end
+    if r == false then answered = true end
+  end
+  if answered then return 0, 0 end
+  -- The direct question went unanswered: fall back to the show/hide events, if any arrive.
+  if glowEvents > 0 and #glow.spells > 0 then
+    for _, id in ipairs(glow.spells) do
+      if glowSeen[id] then return 1, glow.max end
+    end
+    return 0, 0
+  end
+  local buff = glow.buff and rules.buffs[glow.buff]
+  if buff then
+    local start = buffStart[glow.buff]
+    if start and GetTime() - start < buff.duration then return 1, glow.max end
+    return 0, 0
+  end
+  return 0, glow.max
+end
+
+-- Runes ready for the next press. Exact when the client gives each rune's cooldown;
+-- only Death Knights have them.
+local function RuneCount()
+  if not rules.runeSpell then return 0, 0, true end
+  local wait, now = (GCDLeft()), GetTime()
+  if GetRuneCooldown then
+    local n, readable = 0, true
+    for i = 1, 6 do
+      local ok, start, duration, ready = pcall(GetRuneCooldown, i)
+      start, duration, ready = plain(start), plain(duration), plain(ready)
+      if not ok or ready == nil then readable = false break end
+      if ready == true or (start and duration and start + duration <= now + wait) then n = n + 1 end
+    end
+    if readable then return n, n, true end
+  end
+  local usable, short = C_Spell.IsSpellUsable(rules.runeSpell)
+  usable, short = plain(usable), plain(short)
+  if usable == true then return rules.runeCost, 6, false end
+  if usable == false and short == true then return 0, rules.runeCost - 1, false end
+  return 0, 6, false
+end
+
+local function PowerMax() return powerMaxSnap or 100 end
+
+-- Rage now. Exact when the client gives it. Otherwise it is bracketed by which of the
+-- spells in rules.powerAnchors are affordable: one that is says "at least its cost", one
+-- that is not for lack of rage says "less than its cost".
+local anchorCost = {} -- [spellID] = cost read out of combat
+local function PowerRange()
+  local p = plain(UnitPower("player", RUNIC_POWER))
+  if type(p) == "number" then return p, p, true end
+  local lo, hi = 0, PowerMax()
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    if (not anchor.talent or HasTalent(anchor.talent)) and not (anchor.freeGlow and select(2, GlowStacks(anchor.freeGlow)) > 0) then
+      local cost = anchorCost[anchor.spell] or anchor.cost
+      local usable, short = C_Spell.IsSpellUsable(anchor.spell)
+      usable, short = plain(usable), plain(short)
+      if usable == true and not anchor.onlyBelow then lo = math.max(lo, cost)
+      elseif usable == false and short == true then hi = math.min(hi, cost - 1) end
+    end
+  end
+  if lo > hi then lo = hi end -- "not enough for it" outranks "enough for that"
+  return lo, hi, false
+end
+
+local function SnapshotPower()
+  if not rules or InCombatLockdown() then return end
+  local max = plain(UnitPowerMax("player", RUNIC_POWER))
+  if type(max) == "number" and max > 0 then powerMaxSnap = max end
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    local costs = C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(anchor.spell)
+    for _, cost in ipairs(costs or {}) do
+      local kind, amount = plain(cost.type), plain(cost.cost)
+      if kind == RUNIC_POWER and type(amount) == "number" and amount > 0 then anchorCost[anchor.spell] = amount end
+    end
+  end
+end
+
+-- One line of what the addon believes, kept with each icon change for /hba why.
+local function StateLine()
+  if not rules then return "" end
+  local function range(lo, hi, exact) return lo == hi and tostring(lo) or (lo .. "-" .. hi) end
+  local parts = {}
+  for _, name in ipairs(SortedKeys(rules.glows or {})) do
+    local lo, hi = GlowStacks(name)
+    if hi > 0 then parts[#parts + 1] = name .. " " .. range(lo, hi) end
+  end
+  for _, name in ipairs(SortedKeys(rules.counters or {})) do
+    parts[#parts + 1] = name .. " " .. range(CounterRange(name))
+  end
+  local nlo, nhi = RuneCount()
+  local plo, phi = PowerRange()
+  if rules.runeSpell then parts[#parts + 1] = "runes " .. range(nlo, nhi) end
+  parts[#parts + 1] = "rage " .. range(plo, phi)
+  return table.concat(parts, ", ")
+end
+
+-- What the client lets this addon read, for /hba why. The first dummy test is to find out.
+local function ProbeReport()
+  local out = {}
+  if not rules then return out end
+  out[#out + 1] = "Arms Warrior reads (what the game lets the addon see right now):"
+  for _, name in ipairs(SortedKeys(rules.glows or {})) do
+    local glow = rules.glows[name]
+    local parts = {}
+    if glow.override then
+      for _, base in ipairs(glow.override.bases) do
+        local ok, id = pcall(C_Spell.GetOverrideSpell, base)
+        id = ok and plain(id) or nil
+        parts[#parts + 1] = ("%s button is now %s"):format(SpellName(base) or base, id and (SpellName(id) or id) or "hidden")
+      end
+    end
+    for _, id in ipairs(glow.spells) do
+      parts[#parts + 1] = ("%s glowing=%s (event says %s)"):format(SpellName(id) or id, tostring(Overlayed(id)), tostring(glowSeen[id] or false))
+    end
+    local lo, hi = GlowStacks(name)
+    out[#out + 1] = ("  %s: %s -> stacks %d to %d"):format(name, table.concat(parts, ", "), lo, hi)
+  end
+  out[#out + 1] = "  glow events seen this session: " .. glowEvents
+  for _, name in ipairs(SortedKeys(rules.counters or {})) do
+    local lo, hi = CounterRange(name)
+    local shown = "hidden"
+    out[#out + 1] = ("  %s: %d to %d by my count; number the game shows: %s"):format(name, lo, hi, shown)
+  end
+  local nlo, nhi, nexact = RuneCount()
+  if rules.runeSpell then out[#out + 1] = ("  runes at next press: %d to %d (%s)"):format(nlo, nhi, nexact and "exact, from the game" or "hidden") end
+  local plo, phi, pexact = PowerRange()
+  out[#out + 1] = ("  rage: %d to %d (%s); cap %s"):format(plo, phi,
+    pexact and "exact, from the game" or "hidden, judged from which spells are affordable",
+    tostring(powerMaxSnap or "unread"))
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    local usable, short = C_Spell.IsSpellUsable(anchor.spell)
+    out[#out + 1] = ("    %s: cost %s, usable=%s short=%s"):format(SpellName(anchor.spell) or anchor.spell,
+      tostring(anchorCost[anchor.spell] or (anchor.cost .. " (assumed)")), tostring(plain(usable)), tostring(plain(short)))
+  end
+  return out
+end
+
+-- How much focus there is stays hidden; that a spell is unusable for lack of it does not.
+-- A spell that was unaffordable at some point in a GCD stays so until the next one: focus
+-- trickling in would otherwise swap the icon just before the press. If no press follows,
+-- that ends SHORT_HOLD after the GCD.
+local SHORT_HOLD = 0.5
+local SHORT_SETTLE = 0.15 -- after a cast is confirmed, before its focus cost and gains have arrived
+local heldGCDEnd = 0
+local function ShortOfPower(id)
+  local now, left = GetTime(), (GCDLeft())
+  if left > 0 then
+    if now + left > heldGCDEnd + 0.3 then wipe(heldShort) end -- a new GCD
+    heldGCDEnd = now + left
+  elseif now > heldGCDEnd + SHORT_HOLD then
+    wipe(heldShort)
+  end
+  local usable, short = C_Spell.IsSpellUsable(id)
+  if plain(usable) == false and plain(short) == true then
+    if left > 0 and (not lastPressAt or now - lastPressAt > SHORT_SETTLE) then heldShort[id] = true end
+    return true
+  end
+  -- Already on the icon, waiting for this focus: holding it back now would cause the swap.
+  if frame and frame.current and frame.current.spellID == id then heldShort[id] = nil end
+  return heldShort[id] == true
+end
+
+-- A token with several spell IDs (Execute and its Massacre version): the ones the player
+-- has. The client calls a spell that is not known "usable", so the others must be left out.
+local function LiveIds(token)
+  local ids = rules.spells[token] or {}
+  if #ids < 2 then return ids end
+  local live = {}
+  for _, id in ipairs(ids) do
+    if (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) then live[#live + 1] = id end
+  end
+  if #live == 0 then return ids end
+  return live
+end
+
+local function BuildEnv(blizzardToken)
+  local now = GetTime()
+  local enemies = CountEnemies()
+  local env = { blizzard = blizzardToken }
+
+  function env.talent(spellID) return HasTalent(spellID) end
+  function env.enemies() return enemies end
+  -- The sim's "this pull has a boss": a boss frame is up. Unreadable means either.
+  function env.boss()
+    local b = plain(UnitExists("boss1"))
+    if b == nil then return 0, 1 end
+    if b == true or b == 1 then return 1, 1 end
+    return 0, 0
+  end
+  -- Haste gained in combat (Heroism, procs) only shortens the GCD and is not readable.
+  function env.gcdNow() return gcdLength and now - gcdLengthAt < 5 and gcdLength or nil end
+  function env.gcd()
+    local length = env.gcdNow()
+    if length then return length, length end
+    return math.max(0.75, gcdMax * 0.7), gcdMax
+  end
+  function env.prevGcd(n) return prevGcd[n] end
+  function env.glow(name) return GlowStacks(name) end
+  function env.runes() local lo, hi = RuneCount(); return lo, hi end
+  -- Usable apart from its cooldown: true, false (and not for lack of rage), or nil.
+  function env.usableNow(token)
+    local id = LiveIds(token)[1]
+    if not id then return nil end
+    local usable, short = C_Spell.IsSpellUsable(id)
+    usable, short = plain(usable), plain(short)
+    if usable == true then return true end
+    if usable == false and short ~= true then return false end
+    return nil
+  end
+  function env.power() local lo, hi = PowerRange(); return lo, hi end
+  function env.powerMax() return PowerMax() end
+  function env.counter(name) return CounterRange(name) end
+  function env.buffStacks(name)
+    local lo, hi = env.buffRemains(name)
+    if lo > 0 then local n = buffStacks[name] or 1; return n, n end
+    if hi > 0 then return 0, rules.buffs[name].maxStacks or 1 end
+    return 0, 0
+  end
+
+  function env.castTime(token)
+    local id = token and rules.spells[token] and rules.spells[token][1]
+    local info = id and C_Spell.GetSpellInfo(id)
+    local ms = info and plain(info.castTime)
+    if ms then return ms / 1000 * 0.7, ms / 1000 end
+    return 0, 3
+  end
+
+  function env.cooldown(token)
+    local ids = rules.spells[token]
+    if not ids then return nil end
+    local depleted, recharging, maxCharges = ReadCooldown(ids[1])
+    local snap = snapshot[token] or {}
+    local model = rules.cooldownModel[token]
+    local exact = ExactCooldown(token, ids[1])
+    if exact.ready then depleted = false end
+    if model and model.own then
+      -- The button is another spell for part of this cooldown, so what the client says
+      -- about it may be about that spell: go by my own cast.
+      local since = lastCast[token] and (now - lastCast[token])
+      if since and since < model.base then
+        depleted, recharging = true, true
+        exact = { remains = model.base - since }
+      end
+    end
+    return {
+      depleted = depleted,
+      recharging = recharging,
+      remains = exact.remains,
+      charges = exact.charges,
+      fullRecharge = exact.fullRecharge,
+      -- GCD / 1.5 is the haste factor: the current one if the client reveals it.
+      expected = model and model.model == "hasted" and model.base * (env.gcdNow() or gcdMax) / 1.5 or nil,
+      maxCharges = maxCharges or snap.maxCharges or 1,
+      duration = snap.duration,
+      sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
+      model = model and model.model,
+    }
+  end
+
+  function env.buffRemains(name)
+    local buff = rules.buffs[name]
+    if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
+    local start = buffStart[name]
+    local left = start and (buff.duration - (now - start)) or 0
+    if left > 0 then return left, left end
+    -- Expired by my own clock; another source may have re-applied it without a cast.
+    if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
+    return 0, 0
+  end
+
+  local function learned(token)
+    local passive = rules.passiveWith and rules.passiveWith[token]
+    if passive and HasTalent(passive) then return false end
+    local talent = rules.learned[token]
+    return not talent or HasTalent(talent)
+  end
+
+  -- Off cooldown for the next press, but there is not enough focus for it right now.
+  function env.shortOfPower(token)
+    if not learned(token) then return false end
+    if rules.noWait and rules.noWait[token] then return false end -- its resource does not regenerate
+    for _, id in ipairs(LiveIds(token)) do
+      if ShortOfPower(id) and (not ReadCooldown(id) or ExactCooldown(token, id).ready) then return true end
+    end
+    return false
+  end
+
+  function env.castable(token)
+    if not learned(token) then return false end
+    -- A spell that only exists while a proc or a buff of mine is up (a button that has
+    -- turned into it), and the plain spell that button is not while it has.
+    local need = rules.needs and rules.needs[token]
+    if need then
+      if need.glow and select(2, GlowStacks(need.glow)) == 0 then return false end
+      if need.buff and select(2, env.buffRemains(need.buff)) <= 0 then return false end
+    end
+    local hidden = rules.hiddenBy and rules.hiddenBy[token]
+    if hidden and GlowStacks(hidden) > 0 then return false end
+    local alt = rules.altSpell and rules.altSpell[token]
+    if alt and GlowStacks(alt.glow) > 0 then return true end -- the button is the proc's spell now
+    for _, id in ipairs(LiveIds(token)) do
+      if plain(C_Spell.IsSpellUsable(id)) and not ShortOfPower(id) then
+        local depleted = ReadCooldown(id)
+        -- Coming off cooldown before the GCD ends counts: it is there for the next press.
+        if not depleted or ExactCooldown(token, id).ready then return true end
+      end
+    end
+    return false
+  end
+
+  return env
+end
+
+local function BlizzardPick()
+  if not (C_AssistedCombat and C_AssistedCombat.GetNextCastSpell) then return nil end
+  local ok, spellID = pcall(C_AssistedCombat.GetNextCastSpell, false)
+  return ok and plain(spellID) or nil
+end
+
+-- True when a spell that is down now will be back for the next press. Blizzard's suggestion
+-- only knows what is ready now, so until then it names a filler instead.
+local function SomethingComingBack()
+  for token, ids in pairs(rules.spells) do
+    if ReadCooldown(ids[1]) and ExactCooldown(token, ids[1]).ready then return true end
+  end
+  return false
+end
+
+-- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
+local function Evaluate(wantTrace)
+  local blizzardID = BlizzardPick()
+  if not rules then return blizzardID, "blizzard", nil, blizzardID end
+  local blizzardToken = TokenFor(blizzardID)
+  -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
+  -- priority list has no opinion on that and nothing in it would work anyway.
+  if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
+  local result, trace
+  -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
+  local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
+  if blizzardToken and (noTarget or SomethingComingBack()) then
+    result, trace = Engine.Recommend(rules, BuildEnv(nil), { trace = wantTrace })
+    if result and (result.source ~= "sim" or result.short) then result = nil end
+  end
+  if not result then
+    result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  end
+  if not result then return nil, nil, nil, blizzardID, trace end
+  local spellID = rules.spells[result.spell][1]
+  if result.spell == blizzardToken then spellID = blizzardID end
+  return spellID, result.source, result.line, blizzardID, trace
+end
+
+-- ── Keybinds ─────────────────────────────────────────────────────────────────
+-- The key for a spell is the key bound to an action bar slot that holds it (directly or
+-- through a macro currently showing it). Looked up lazily and cached until the bars or
+-- the bindings change.
+
+local keybindCache = {} -- [spellID] = short key text, or false for "none found"
+
+-- Action slot -> binding command, for Blizzard's bars.
+local SLOT_BARS = {
+  { 1, "ACTIONBUTTON" },            -- main bar
+  { 61, "MULTIACTIONBAR1BUTTON" },  -- bottom left
+  { 49, "MULTIACTIONBAR2BUTTON" },  -- bottom right
+  { 25, "MULTIACTIONBAR3BUTTON" },  -- right
+  { 37, "MULTIACTIONBAR4BUTTON" },  -- right 2
+  { 145, "MULTIACTIONBAR5BUTTON" },
+  { 157, "MULTIACTIONBAR6BUTTON" },
+  { 169, "MULTIACTIONBAR7BUTTON" },
+}
+
+local function SlotKey(slot)
+  if not GetBindingKey then return nil end
+  local page = GetActionBarPage and GetActionBarPage() or 1
+  -- Slots 13-24 are the main bar's second page: same keys, but only while paged there.
+  if slot >= 13 and slot <= 24 then
+    return page == 2 and GetBindingKey("ACTIONBUTTON" .. (slot - 12)) or nil
+  end
+  for _, bar in ipairs(SLOT_BARS) do
+    local index = slot - bar[1] + 1
+    if index >= 1 and index <= 12 and not (bar[1] == 1 and page ~= 1) then
+      local key = GetBindingKey(bar[2] .. index)
+      if key then return key end
+    end
+  end
+  -- Bar addons that keep Blizzard's slot numbers but bind their own buttons.
+  return GetBindingKey("CLICK BT4Button" .. slot .. ":Keybind")
+    or GetBindingKey("CLICK BT4Button" .. slot .. ":LeftButton")
+    or GetBindingKey("CLICK DominosActionButton" .. slot .. ":HOTKEY")
+end
+
+local KEY_SHORT = {
+  { "SHIFT%-", "S" }, { "CTRL%-", "C" }, { "ALT%-", "A" }, { "META%-", "M" },
+  { "MOUSEWHEELUP", "WU" }, { "MOUSEWHEELDOWN", "WD" }, { "BUTTON", "M" },
+  { "NUMPAD", "N" }, { "SPACE", "Spc" }, { "BACKSPACE", "Bksp" }, { "ESCAPE", "Esc" },
+}
+local function ShortKey(key)
+  for _, r in ipairs(KEY_SHORT) do key = key:gsub(r[1], r[2]) end
+  return key
+end
+
+local function SlotsFor(spellID)
+  local slots = {}
+  local found = C_ActionBar and C_ActionBar.FindSpellActionButtons and C_ActionBar.FindSpellActionButtons(spellID)
+  for _, slot in ipairs(found or {}) do slots[#slots + 1] = slot end
+  if GetActionInfo then
+    -- Macros: a macro slot reports the spell it would cast right now.
+    for slot = 1, 180 do
+      local kind, id, subType = GetActionInfo(slot)
+      if kind == "macro" and subType == "spell" and plain(id) == spellID then slots[#slots + 1] = slot end
+    end
+  end
+  return slots
+end
+
+local function LookupKeybind(spellID)
+  for _, slot in ipairs(SlotsFor(spellID)) do
+    local key = SlotKey(slot)
+    if key then return ShortKey(key) end
+  end
+  return nil
+end
+
+-- The shown ID may be a variant Blizzard reported; the bars may hold the canonical one.
+local function KeybindFor(spellID)
+  if not spellID then return nil end
+  local cached = keybindCache[spellID]
+  if cached == nil then
+    local ok, key = pcall(LookupKeybind, spellID)
+    if not (ok and key) then
+      local token = TokenFor(spellID)
+      for _, id in ipairs(token and rules and rules.spells[token] or {}) do
+        if id ~= spellID then
+          ok, key = pcall(LookupKeybind, id)
+          if ok and key then break end
+        end
+      end
+    end
+    cached = ok and key or false
+    keybindCache[spellID] = cached
+  end
+  return cached or nil
+end
+
+-- ── Icon ─────────────────────────────────────────────────────────────────────
+
+local SOURCE_COLOR = {
+  sim = { 0.30, 0.90, 0.40 },      -- the priority list is certain
+  agree = { 0.95, 0.80, 0.25 },    -- list unsure, Blizzard picked this line
+  blizzard = { 0.60, 0.60, 0.60 }, -- Blizzard's pick, the list had nothing certain
+  maybe = { 0.60, 0.60, 0.60 },
+  error = { 0.90, 0.20, 0.20 },    -- evaluation failed: Blizzard's pick only
+}
+local SOURCE_TEXT = {
+  sim = "Priority list rule (certain)",
+  agree = "Priority list rule, confirmed by Blizzard's suggestion",
+  blizzard = "Blizzard's suggestion (no priority rule could be confirmed)",
+  error = "Blizzard's suggestion only: the rule evaluation hit an error (/hba why)",
+  maybe = "First priority rule that might apply (Blizzard has no suggestion, or the list rules its suggestion out)",
+}
+
+local function EnemyLabel()
+  if type(db.enemies) == "number" then
+    return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
+  end
+  local n = CountEnemies()
+  local nearPet = petCountMode and petCountMode:find("^in melee") and " in melee" or ""
+  return "auto: " .. n .. (countReadable and "" or "?") .. nearPet
+end
+
+local function ShouldShow()
+  if not db.enabled or not rules then return false end
+  if not db.locked then return true end
+  if UnitAffectingCombat("player") then return true end
+  return UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
+end
+
+-- The client's own GCD timer goes straight into the swipe: exact, haste included, and it
+-- works while the numbers themselves are hidden from addons.
+local function UpdateSwipe()
+  local swipe = frame and frame.swipe
+  if not swipe then return end
+  local ok, duration = pcall(function()
+    return db.showGCD and GCDRunning() ~= false and C_Spell.GetSpellCooldownDuration(GCD_SPELL) or nil
+  end)
+  if ok and duration then
+    ok = pcall(swipe.SetCooldownFromDurationObject, swipe, duration, true)
+    if ok then return end
+  end
+  swipe:Clear()
+end
+
+-- What the client says about the GCD right after a press, kept for /hba why.
+local function RecordGCD()
+  local press = history[1]
+  if not press or press.gcdEnd then return end
+  local running, age = GCDRunning(), GetTime() - press.at
+  if running and not press.gcdLeft then
+    press.gcdLeft, press.gcdExact = GCDLeft()
+    press.gcdAge = age
+  elseif running == false and press.gcdLeft then
+    press.gcdEnd = age
+  end
+end
+
+local function Refresh()
+  SyncAllCharges()
+  RecordGCD()
+  if not frame then return end
+  if not ShouldShow() then frame:Hide() return end
+  if not frame:IsShown() then
+    frame:Show()
+    UpdateSwipe()
+  end
+
+  local spellID, source, line, blizzardID
+  local failed = GetTime() < retryAt
+  if not failed then
+    local ok, a, b, c, d = pcall(Evaluate)
+    if ok then
+      spellID, source, line, blizzardID = a, b, c, d
+    else
+      -- Never stay in this state: retry shortly, and make it visible.
+      failed = true
+      lastError = tostring(a)
+      retryAt = GetTime() + 2
+      if GetTime() - lastErrorPrint > 60 then
+        lastErrorPrint = GetTime()
+        Print("rule evaluation failed, showing Blizzard's suggestion for now (red border). /hba why has the error.")
+      end
+    end
+  end
+  if failed then spellID, source, blizzardID = BlizzardPick(), "error", nil end
+
+  frame.current = { spellID = spellID, source = source, line = line, blizzardID = blizzardID }
+  if spellID then
+    frame.icon:SetTexture(C_Spell.GetSpellTexture(spellID))
+    frame.icon:SetDesaturated(false)
+  else
+    frame.icon:SetTexture(134400) -- question mark
+    frame.icon:SetDesaturated(true)
+  end
+  local c = SOURCE_COLOR[source or "maybe"]
+  for _, edge in ipairs(frame.edges) do edge:SetColorTexture(c[1], c[2], c[3], 1) end
+
+  local differs = db.showBlizzard and blizzardID and spellID and blizzardID ~= spellID
+  if differs then
+    frame.alt.icon:SetTexture(C_Spell.GetSpellTexture(blizzardID))
+    frame.alt:Show()
+  else
+    frame.alt:Hide()
+  end
+  frame.current.targets = EnemyLabel()
+  frame.label:SetText(frame.current.targets)
+  local token = spellID and TokenFor(spellID)
+  local label = token or spellID and SpellName(spellID) -- Revive Pet and such have no token
+  if not shownLog[1] or shownLog[1].label ~= label then
+    local target = "no target"
+    if plain(UnitExists("target")) then target = plain(UnitIsDead("target")) and "target dead" or "target alive" end
+    local id = token and rules.spells[token][1]
+    local short = {}
+    for name, ids in pairs(rules and rules.spells or {}) do
+      if ShortOfPower(ids[1]) then short[#short + 1] = name end
+    end
+    table.sort(short)
+    table.insert(shownLog, 1, { label = label, source = source, targets = frame.current.targets, since = GetTime(),
+      target = target, gcdLeft = (GCDLeft()), state = StateLine(),
+      ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt,
+      short = #short > 0 and "; not enough rage for " .. table.concat(short, ", ") or "" })
+    shownLog[61] = nil
+  else
+    shownLog[1].source = source -- same spell, but maybe for another reason by now
+  end
+  frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
+end
+
+local function ShowTooltip(self)
+  local cur = self.current
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:AddLine("HotsBB Rotation - Arms Warrior")
+  if cur and cur.spellID then
+    GameTooltip:AddLine(SpellName(cur.spellID) or "?", 1, 1, 1)
+    GameTooltip:AddLine(SOURCE_TEXT[cur.source] or "", 0.8, 0.8, 0.8, true)
+    if cur.line then GameTooltip:AddLine(cur.line.raw, 0.5, 0.8, 1, true) end
+    if cur.blizzardID and cur.blizzardID ~= cur.spellID then
+      GameTooltip:AddLine("Blizzard suggests: " .. (SpellName(cur.blizzardID) or "?"), 0.8, 0.8, 0.8)
+    end
+  end
+  GameTooltip:AddLine("Targets: " .. EnemyLabel(), 0.8, 0.8, 0.8)
+  GameTooltip:AddLine("Drag to move. Shift-right-click: target count. /hba lock when placed.", 0.6, 0.6, 0.6, true)
+  GameTooltip:Show()
+end
+
+local ENEMY_CYCLE = { "auto", 1, 2, 3, 5 }
+local function CycleEnemies()
+  local at = 1
+  for i, v in ipairs(ENEMY_CYCLE) do if v == db.enemies then at = i end end
+  db.enemies = ENEMY_CYCLE[at % #ENEMY_CYCLE + 1]
+  Print("target count: " .. (db.enemies == "auto" and "automatic" or (db.enemies .. " (fixed)")) .. ". Shift-right-click the icon or /hba targets auto to change.")
+  Refresh()
+end
+
+local function ApplyLayout()
+  frame:SetScale(db.scale)
+  frame:ClearAllPoints()
+  frame:SetPoint(db.point[1], UIParent, db.point[2], db.point[3], db.point[4])
+  frame:EnableMouse(not db.locked)
+end
+
+local function CreateIcon()
+  frame = CreateFrame("Frame", "HotsBBArmsWarIcon", UIParent)
+  frame:SetSize(52, 52)
+  frame:SetFrameStrata("MEDIUM")
+  frame:SetMovable(true)
+  frame:SetClampedToScreen(true)
+  frame:RegisterForDrag("LeftButton")
+  frame:SetScript("OnDragStart", function(self) if not db.locked then self:StartMoving() end end)
+  frame:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local point, _, relPoint, x, y = self:GetPoint(1)
+    db.point = { point, relPoint, x, y }
+  end)
+  -- Shift is required: a plain right-click is also how the camera is turned, and pinning the
+  -- count by accident silently switches the rotation to the single-target list.
+  frame:SetScript("OnMouseUp", function(_, button)
+    if button == "RightButton" and IsShiftKeyDown() then CycleEnemies() end
+  end)
+  frame:SetScript("OnEnter", ShowTooltip)
+  frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  frame.icon = frame:CreateTexture(nil, "ARTWORK")
+  frame.icon:SetPoint("TOPLEFT", 2, -2)
+  frame.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+  frame.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
+  frame.edges = {}
+  local function Edge(p1, p2, w, h)
+    local t = frame:CreateTexture(nil, "BORDER")
+    t:SetPoint(p1); t:SetPoint(p2)
+    if w then t:SetWidth(w) else t:SetHeight(h) end
+    frame.edges[#frame.edges + 1] = t
+  end
+  Edge("TOPLEFT", "TOPRIGHT", nil, 2)
+  Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 2)
+  Edge("TOPLEFT", "BOTTOMLEFT", 2)
+  Edge("TOPRIGHT", "BOTTOMRIGHT", 2)
+
+  frame.swipe = CreateFrame("Cooldown", nil, frame, "CooldownFrameTemplate")
+  frame.swipe:SetAllPoints(frame.icon)
+  frame.swipe:SetDrawBling(false)
+  frame.swipe:SetDrawEdge(false)
+  frame.swipe:SetHideCountdownNumbers(true)
+  frame.swipe.noCooldownCount = true -- keeps cooldown-text addons off it
+  frame.swipe:EnableMouse(false)     -- the icon underneath is what gets dragged
+
+  -- Text and the corner icon sit above the swipe so it does not darken them.
+  local top = CreateFrame("Frame", nil, frame)
+  top:SetAllPoints()
+  top:SetFrameLevel(frame.swipe:GetFrameLevel() + 2)
+
+  frame.alt = CreateFrame("Frame", nil, top)
+  frame.alt:SetSize(22, 22)
+  frame.alt:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 8, -8)
+  frame.alt.bg = frame.alt:CreateTexture(nil, "BACKGROUND")
+  frame.alt.bg:SetAllPoints()
+  frame.alt.bg:SetColorTexture(0, 0, 0, 1)
+  frame.alt.icon = frame.alt:CreateTexture(nil, "ARTWORK")
+  frame.alt.icon:SetPoint("TOPLEFT", 1, -1)
+  frame.alt.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+  frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  frame.alt.icon:SetDesaturated(true)
+
+  frame.keybind = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
+  frame.keybind:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
+  frame.keybind:SetJustifyH("RIGHT")
+  frame.keybind:SetTextColor(1, 1, 1)
+
+  frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  frame.label:SetPoint("TOP", frame, "BOTTOM", 0, -3)
+
+  local elapsedSince = 0
+  local ticker = CreateFrame("Frame")
+  ticker:SetScript("OnUpdate", function(_, elapsed)
+    elapsedSince = elapsedSince + elapsed
+    if elapsedSince >= UPDATE_INTERVAL then
+      elapsedSince = 0
+      Refresh()
+    end
+  end)
+
+  ApplyLayout()
+end
+
+-- ── Slash commands ───────────────────────────────────────────────────────────
+
+-- The /hba why report as plain text, one entry per line.
+local function BuildWhy()
+  local out = {}
+  local function Add(text) out[#out + 1] = text end
+  Add("addon version: " .. BUILD)
+  if not rules then Add("No rules for this spec (this addon is Arms Warrior only).") return out end
+  Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
+  if lastError then Add("last evaluation error: " .. lastError) end
+  local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
+  if not ok then Add("evaluation error: " .. tostring(spellID)) return out end
+  Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
+  Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
+  local plates = {}
+  local auto = AutoCountEnemies(function(unit, p)
+    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s inMelee=%s"):format(
+      unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
+      tostring(p.dead), tostring(p.reaction), tostring(p.lookalike),
+      p.recently and "a moment ago" or tostring(p.nearPet))
+  end)
+  Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
+  local gcdLeft, exact = GCDLeft()
+  Add(("GCD left: %.2fs (%s)"):format(gcdLeft, exact and "from the game" or "estimated"))
+  Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
+  Add("counting: " .. tostring(petCountMode) .. "; melee range check has worked this session: " .. (petCheckWorks and "yes" or "no")
+    .. "; target in melee right now: " .. tostring(select(2, pcall(InMelee, "target"))))
+  for _, text in ipairs(ProbeReport()) do Add(text) end
+  Add("")
+  Add("Recent presses, newest first (what the icon showed just before each):")
+  if #history == 0 then Add("  none") end
+  for _, p in ipairs(history) do
+    local gcd = "no GCD seen"
+    if p.gcdLeft then
+      gcd = ("GCD %.2fs left %.2fs after the press (%s)"):format(p.gcdLeft, p.gcdAge, p.gcdExact and "from the game" or "estimated")
+      if p.gcdEnd then gcd = gcd .. (", really ended at about %.1fs"):format(p.gcdEnd) end
+    end
+    Add(("  %.1fs ago  %s; icon: %s for %.1fs (%s), %s; %s"):format(GetTime() - p.at, p.token, p.shown or "nothing",
+      p.shownFor or 0, p.source or "-", p.targets or "-", gcd))
+  end
+  Add("")
+  Add("Icon changes, newest first:")
+  for _, c in ipairs(shownLog) do
+    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, %s; %s; cooldowns last reported %.1fs before%s"):format(GetTime() - c.since,
+      c.label or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.state or "-",
+      c.ready and "ready" or "predicted, not ready yet", c.flagsAge, c.short))
+  end
+  Add("")
+  Add("Nameplates:")
+  if #plates == 0 then Add("  none") end
+  for _, text in ipairs(plates) do Add(text) end
+  Add("")
+  Add("Rules considered:")
+  for _, step in ipairs(trace or {}) do Add(("  %s  %s"):format(step.verdict, step.line.raw)) end
+  if line then Add("  chosen  " .. line.raw) end
+  -- What the addon believes about each spell and buff, for diagnosing a wrong pick.
+  local now = GetTime()
+  local function SortedKeys(t)
+    local keys = {}
+    for k in pairs(t) do keys[#keys + 1] = k end
+    table.sort(keys)
+    return keys
+  end
+  Add("")
+  Add("Spells:")
+  for _, token in ipairs(SortedKeys(rules.spells)) do
+    local id = rules.spells[token][1]
+    local depleted, recharging = ReadCooldown(id)
+    local exact = ExactCooldown(token, id)
+    local figures = "hidden by the game"
+    if not depleted and not recharging then figures = "ready"
+    elseif exact.remains or exact.charges then
+      figures = (exact.remains and ("%.1fs left"):format(exact.remains) or "")
+        .. (exact.charges and (" %.2f charges, full in %.1fs"):format(exact.charges, exact.fullRecharge) or "")
+        .. (exact.estimated and " (estimated)" or "")
+    end
+    Add(("  %s: at next press: %s; usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token, figures,
+      tostring(plain(C_Spell.IsSpellUsable(id))), tostring(depleted), tostring(recharging),
+      lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
+  end
+  Add("")
+  Add("Casts of mine that matched no rotation spell, newest first:")
+  if #unknownCasts == 0 then Add("  none") end
+  for _, u in ipairs(unknownCasts) do
+    Add(("  %.1fs ago  %s (%s)%s"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game", (u.count or 1) > 1 and (", " .. u.count .. " times") or ""))
+  end
+  Add("")
+  Add("Buffs:")
+  for _, name in ipairs(SortedKeys(rules.buffs)) do
+    local buff = rules.buffs[name]
+    local talented = not buff.talent or HasTalent(buff.talent)
+    local left = buffStart[name] and (buff.duration - (now - buffStart[name])) or 0
+    local stacks = left > 0 and buff.maxStacks and (", %d stacks by my count"):format(buffStacks[name] or 1) or ""
+    Add(("  %s: %s%s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer", stacks))
+  end
+  return out
+end
+
+local whyFrame
+local function CreateWhyFrame()
+  local f = CreateFrame("Frame", "HotsBBArmsWarWhyFrame", UIParent)
+  f:SetSize(640, 460)
+  f:SetPoint("CENTER")
+  f:SetFrameStrata("DIALOG")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", f.StartMoving)
+  f:SetScript("OnDragStop", f.StopMovingOrSizing)
+  f:Hide()
+  tinsert(UISpecialFrames, "HotsBBArmsWarWhyFrame") -- Escape closes it
+
+  local bg = f:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
+
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 12, -12)
+  title:SetText("HotsBB Arms Warrior: why this spell")
+  local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  hint:SetPoint("BOTTOMLEFT", 12, 10)
+  hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. /hba why again refreshes.")
+  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", 0, 0)
+  -- The template's own click handler goes through HideUIPanel, which the game can block
+  -- for addon windows in combat; hide the window directly.
+  close:SetFrameLevel(f:GetFrameLevel() + 10)
+  close:SetScript("OnClick", function() f:Hide() end)
+
+  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  scroll:SetPoint("TOPLEFT", 12, -36)
+  scroll:SetPoint("BOTTOMRIGHT", -32, 30)
+  local box = CreateFrame("EditBox", nil, scroll)
+  box:SetMultiLine(true)
+  box:SetAutoFocus(false)
+  box:SetFontObject("ChatFontNormal")
+  box:SetWidth(590)
+  box:SetScript("OnEscapePressed", function() f:Hide() end)
+  box:SetScript("OnMouseUp", function(self) self:SetFocus() self:HighlightText() end)
+  -- Read-only: put the report back if a key press replaced the selection.
+  box:SetScript("OnTextChanged", function(self, userInput)
+    if userInput then self:SetText(f.report or "") self:HighlightText() end
+  end)
+  scroll:SetScrollChild(box)
+  f.box, f.scroll = box, scroll
+  return f
+end
+
+local function ShowWhy()
+  whyFrame = whyFrame or CreateWhyFrame()
+  -- "|" starts an escape code in WoW text, and the priority list uses it for "or".
+  -- Spelled out, it displays and copies the same.
+  whyFrame.report = table.concat(BuildWhy(), "\n"):gsub("|", " or ")
+  whyFrame.box:SetText(whyFrame.report)
+  whyFrame.box:SetCursorPosition(0)
+  whyFrame.scroll:SetVerticalScroll(0)
+  whyFrame:Show()
+  -- Taking keyboard focus mid-fight would swallow ability keys, so only do it out of combat.
+  if InCombatLockdown() then
+    whyFrame.box:ClearFocus()
+  else
+    whyFrame.box:SetFocus()
+    whyFrame.box:HighlightText()
+  end
+end
+
+local function Slash(msg)
+  local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+  if cmd == "lock" then db.locked = true
+  elseif cmd == "unlock" then db.locked = false
+  elseif cmd == "on" then db.enabled = true
+  elseif cmd == "off" then db.enabled = false
+  elseif cmd == "blizzard" then db.showBlizzard = not db.showBlizzard
+  elseif cmd == "keybind" or cmd == "keybinds" then
+    db.showKeybind = not db.showKeybind
+    Print("keybind text " .. (db.showKeybind and "on" or "off") .. ".")
+  elseif cmd == "gcd" then
+    db.showGCD = not db.showGCD
+    UpdateSwipe()
+    Print("global cooldown swipe " .. (db.showGCD and "on" or "off") .. ".")
+  elseif cmd == "scale" and tonumber(arg) then db.scale = math.min(3, math.max(0.5, tonumber(arg)))
+  elseif cmd == "targets" or cmd == "enemies" then
+    if arg == "auto" then db.enemies = "auto"
+    elseif tonumber(arg) then db.enemies = math.max(1, math.floor(tonumber(arg)))
+    else Print("usage: /hba targets auto | <number>") return end
+  elseif cmd == "why" then ShowWhy() return
+  elseif cmd == "reset" then
+    lastError, retryAt = nil, 0
+    for k in pairs(db) do db[k] = nil end
+    for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
+  else
+    Print("/hba lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | reset")
+    return
+  end
+  ApplyLayout()
+  Refresh()
+end
+
+-- ── Events ───────────────────────────────────────────────────────────────────
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
+  if event == "ADDON_LOADED" then
+    if arg1 ~= ADDON_NAME then return end
+    HotsBBArmsWarDB = type(HotsBBArmsWarDB) == "table" and HotsBBArmsWarDB or {}
+    db = HotsBBArmsWarDB
+    for k, v in pairs(DEFAULTS) do
+      if db[k] == nil then db[k] = type(v) == "table" and { unpack(v) } or v end
+    end
+    events:RegisterEvent("PLAYER_ENTERING_WORLD")
+    events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
+    events:RegisterEvent("TRAIT_CONFIG_UPDATED")
+    events:RegisterEvent("PLAYER_TALENT_UPDATE")
+    events:RegisterEvent("SPELLS_CHANGED")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("UNIT_SPELL_HASTE")
+    events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
+    events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
+    events:RegisterEvent("UPDATE_BINDINGS")
+    events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
+    events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterUnitEvent("UNIT_PET", "player")
+    events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+    events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
+    SLASH_HOTSBBARMSWAR1 = "/hba"
+    SLASH_HOTSBBARMSWAR2 = "/hotsbbarmswar"
+    SlashCmdList.HOTSBBARMSWAR = Slash
+  elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
+    local id = plain(arg1)
+    if id then
+      glowEvents = glowEvents + 1
+      glowSeen[id] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil
+      glowNow[id] = glowSeen[id]
+      glowLastOn[id] = GetTime()
+    end
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    OnPlayerCast(arg3)
+  elseif event == "SPELL_UPDATE_COOLDOWN" then
+    RecordGCDFlags()
+    SyncAllCharges()
+    UpdateSwipe()
+  elseif event == "ACTIONBAR_SLOT_CHANGED" or event == "ACTIONBAR_PAGE_CHANGED" or event == "UPDATE_BINDINGS" then
+    wipe(keybindCache)
+    petAttacks = nil
+  elseif event == "NAME_PLATE_UNIT_REMOVED" then
+    if arg1 then nearPetAt[arg1] = nil end -- the token goes to another mob next
+  elseif event == "UNIT_PET" then
+    petAttacks, petCount = nil, nil
+    wipe(nearPetAt)
+  elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+    if event == "PLAYER_SPECIALIZATION_CHANGED" and arg1 and arg1 ~= "player" then return end
+    if not frame then CreateIcon() end
+    wipe(keybindCache)
+    LoadSpec()
+    SnapshotPower()
+    Refresh()
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    wipe(prevGcd)
+    SnapshotSpells()
+    SnapshotPower()
+  elseif event == "UNIT_SPELL_HASTE" then
+    if arg1 == "player" then SnapshotSpells() end
+  else -- talents or spellbook changed
+    petAttacks = nil
+    RefreshTalents()
+    BuildSpellMaps()
+    SnapshotSpells()
+    SnapshotPower()
+  end
+end)
+
+HBR._internal = {
+  Evaluate = Evaluate,
+  OnPlayerCast = OnPlayerCast,
+  TokenFor = TokenFor,
+  LoadSpec = LoadSpec,
+  Refresh = Refresh,
+  Slash = Slash,
+  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, counters = counters, snapshot = snapshot, db = db } end,
+}

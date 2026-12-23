@@ -1,0 +1,13 @@
+## Interface: 120100, 120105, 120107
+## Title: HotsBB Rotation - Fury Warrior
+## Notes: Next-cast icon for Fury Warrior. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbfu
+## Author: HotsBB
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Ability_Warrior_InnerRage
+## SavedVariables: HotsBBFuryWarDB
+## X-Website: https://hotsbbtalents.io
+## X-Category: Class
+
+Rules.lua
+Engine.lua
+Core.lua

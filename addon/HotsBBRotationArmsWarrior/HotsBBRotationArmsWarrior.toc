@@ -1,0 +1,13 @@
+## Interface: 120100, 120105, 120107
+## Title: HotsBB Rotation - Arms Warrior
+## Notes: Next-cast icon for Arms Warrior. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hba
+## Author: HotsBB
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Ability_Warrior_SavageBlow
+## SavedVariables: HotsBBArmsWarDB
+## X-Website: https://hotsbbtalents.io
+## X-Category: Class
+
+Rules.lua
+Engine.lua
+Core.lua
