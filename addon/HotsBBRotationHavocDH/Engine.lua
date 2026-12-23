@@ -160,6 +160,7 @@ eval = function(node, env, token)
   elseif kind == "bstack" then return env.buffStacks(node[2])
   elseif kind == "rune" then return env.runes()
   elseif kind == "usable" then return fromTruth(env.usableNow(node[2]))
+  elseif kind == "latched" then return fromTruth(env.latchedUsable(node[2], node[3]))
   elseif kind == "power" then return env.power()
   elseif kind == "deficit" then
     local lo, hi = env.power()

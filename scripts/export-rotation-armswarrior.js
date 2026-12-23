@@ -57,9 +57,9 @@ const SPEC = {
     sweeping_strikes: { gain: ['sweeping_strikes'], duration: 12 },
     bladestorm: { gain: ['bladestorm'], duration: 4 },
     // The debuff on the target; every source is a cast of mine.
-    colossus_smash: { gain: ['colossus_smash'], duration: 10 },
+    colossus_smash: { gain: ['colossus_smash'], duration: 10, onTarget: true },
     // Rend on the current target, from Rend or Cleave. A target swap is not seen.
-    rend_dot: { gain: ['rend', 'cleave'], duration: 15 },
+    rend_dot: { gain: ['rend', 'cleave'], duration: 15, onTarget: true },
   },
   glows: {
     sudden_death: { spells: [163201, 281000], max: 2 },
@@ -102,7 +102,7 @@ const SPEC = {
   ],
   assume: {},
   resolve(id, p, ctx) {
-    if (id === 'variable.execute_phase') return ['if', ['glow', 'sudden_death'], ctx.unk(), ['usable', 'execute']];
+    if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
     // Slayer procs the addon has no way to follow.
     if (/^buff\.(executioner|imminent_demise|opportunist|collateral_damage)\./.test(id)) return ctx.unk();
   },
@@ -398,6 +398,7 @@ function emit(spec, lists, hash) {
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
     if (b.otherSources) f.push(`otherSources = ${b.otherSources}`);
+    if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }

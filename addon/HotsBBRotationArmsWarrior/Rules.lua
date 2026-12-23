@@ -49,8 +49,8 @@ HotsBBArmsWarRules = {
       avatar = { gain = { "avatar" }, duration = 20 },
       sweeping_strikes = { gain = { "sweeping_strikes" }, duration = 12 },
       bladestorm = { gain = { "bladestorm" }, duration = 4 },
-      colossus_smash = { gain = { "colossus_smash" }, duration = 10 },
-      rend_dot = { gain = { "rend", "cleave" }, duration = 15 },
+      colossus_smash = { gain = { "colossus_smash" }, duration = 10, onTarget = true },
+      rend_dot = { gain = { "rend", "cleave" }, duration = 15, onTarget = true },
     },
     glows = {
       sudden_death = { spells = { 163201, 281000 }, max = 2 },
@@ -59,10 +59,10 @@ HotsBBArmsWarRules = {
     lists = {
       default = {
         { call = "colossus_aoe", run = true, cond = {"and",{"talent",436358},{"gt",{"enemies"},{"num",2}}}, raw = "run_action_list,name=colossus_aoe,if=talent.demolish&active_enemies>2" },
-        { call = "colossus_execute", run = true, cond = {"and",{"talent",436358},{"if",{"glow","sudden_death"},{"unk"},{"usable","execute"}}}, raw = "run_action_list,name=colossus_execute,target_if=min:target.health.pct,if=talent.demolish&variable.execute_phase" },
+        { call = "colossus_execute", run = true, cond = {"and",{"talent",436358},{"latched","execute","sudden_death"}}, raw = "run_action_list,name=colossus_execute,target_if=min:target.health.pct,if=talent.demolish&variable.execute_phase" },
         { call = "colossus_st", run = true, cond = {"talent",436358}, raw = "run_action_list,name=colossus_st,if=talent.demolish" },
         { call = "slayer_aoe", run = true, cond = {"and",{"talent",444767},{"gt",{"enemies"},{"num",2}}}, raw = "run_action_list,name=slayer_aoe,if=talent.slayers_dominance&active_enemies>2" },
-        { call = "slayer_execute", run = true, cond = {"and",{"talent",444767},{"if",{"glow","sudden_death"},{"unk"},{"usable","execute"}}}, raw = "run_action_list,name=slayer_execute,target_if=min:target.health.pct,if=talent.slayers_dominance&variable.execute_phase" },
+        { call = "slayer_execute", run = true, cond = {"and",{"talent",444767},{"latched","execute","sudden_death"}}, raw = "run_action_list,name=slayer_execute,target_if=min:target.health.pct,if=talent.slayers_dominance&variable.execute_phase" },
         { call = "slayer_st", run = true, cond = {"talent",444767}, raw = "run_action_list,name=slayer_st,if=talent.slayers_dominance" },
       },
       colossus_aoe = {

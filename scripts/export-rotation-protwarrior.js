@@ -105,7 +105,7 @@ const SPEC = {
   // Execute phase: target health is hidden, but Execute being usable is not. With Sudden
   // Death up it is usable at any health, so then it says nothing.
   resolve(id, p, ctx) {
-    if (id === 'variable.execute_phase') { return ['if', ['glow', 'sudden_death'], ctx.unk(), ['usable', 'execute']]; }
+    if (id === 'variable.execute_phase') { return ['latched', 'execute', 'sudden_death']; }
     if (id === 'buff.seeing_red.stack') return ctx.unk();
   },
   skipLists: ['precombat', 'variables'],
@@ -401,6 +401,7 @@ function emit(spec, lists, hash) {
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
     if (b.otherSources) f.push(`otherSources = ${b.otherSources}`);
+    if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }

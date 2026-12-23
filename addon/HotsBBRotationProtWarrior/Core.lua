@@ -29,7 +29,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-22 #4"
+local BUILD = "Prot Warrior 2026-12-23 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -462,6 +462,7 @@ end
 -- lands. Every field is nil where the client hides it. ready: castable by then.
 -- Charges the client hides are estimated (estimated = true). One due within QUEUE_SLACK of
 -- the press counts as ready: the game queues a press made that early.
+local usableLatch = {}
 local QUEUE_SLACK = 0.1
 local function ExactCooldown(token, id)
   local depleted, recharging, maxCharges = ReadCooldown(id)
@@ -917,6 +918,25 @@ local function BuildEnv(blizzardToken)
     if usable == true then return true end
     if usable == false and short ~= true then return false end
     return nil
+  end
+  -- "Usable with no proc lit" as a fact about the target that stays true once seen (Execute
+  -- below 20/35% health): while the proc is lit, or rage is short, the last answer for this
+  -- target stands. Cleared when the target changes and when combat ends.
+  function env.latchedUsable(token, glowName)
+    local l = usableLatch[token] or {}
+    usableLatch[token] = l
+    local _, hi = GlowStacks(glowName)
+    local glowing = hi > 0
+    local u = nil
+    if not glowing then u = env.usableNow(token) end
+    if u == true then
+      l.since = l.since or GetTime()
+      if GetTime() - l.since >= 0.5 then l.on = true end
+    else
+      l.since = nil
+    end
+    if l.on then return true end
+    return u
   end
   function env.power() local lo, hi = PowerRange(); return lo, hi end
   function env.powerMax() return PowerMax() end
@@ -1628,6 +1648,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("PLAYER_TALENT_UPDATE")
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("UNIT_SPELL_HASTE")
     events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
@@ -1670,8 +1691,15 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     LoadSpec()
     SnapshotPower()
     Refresh()
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    wipe(usableLatch)
   elseif event == "PLAYER_REGEN_ENABLED" then
     wipe(prevGcd)
+    wipe(usableLatch)
+    -- Timers for my debuffs on a target: the fight is over, so the next target has none.
+    for name, buff in pairs(rules.buffs or {}) do
+      if buff.onTarget then buffStart[name], buffStacks[name] = nil, nil end
+    end
     SnapshotSpells()
     SnapshotPower()
   elseif event == "UNIT_SPELL_HASTE" then

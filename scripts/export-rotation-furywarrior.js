@@ -94,7 +94,7 @@ const SPEC = {
   ],
   assume: {},
   resolve(id, p, ctx) {
-    if (id === 'variable.execute_phase') return ['if', ['glow', 'sudden_death'], ctx.unk(), ['usable', 'execute']];
+    if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
     if (id === 'buff.fury_mid2_4pc_crit.stack') return ctx.unk(); // a set bonus the addon cannot see
   },
   skipLists: ['precombat', 'variables', 'trinkets'],
@@ -389,6 +389,7 @@ function emit(spec, lists, hash) {
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
     if (b.otherSources) f.push(`otherSources = ${b.otherSources}`);
+    if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
