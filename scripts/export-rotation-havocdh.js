@@ -43,7 +43,7 @@ const SPEC = {
   },
   talents: {
     violent_transformation: 452409, a_fire_inside: 427775, chaotic_transformation: 388112, eternal_hunt: 1270898,
-    burning_wound: 391189, exergy: 206476, screaming_brutality: 1220506, initiative: 388108, inertia: 427640, demonic: 213410,
+    burning_wound: 391189, screaming_brutality: 1220506, initiative: 388108, inertia: 427640, demonic: 213410,
   },
   heroTrees: { felscarred: 452402, aldrachi_reaver: 442290 },
   // Cooldowns the rules compare against a number: timed from my own cast, since the game
@@ -130,16 +130,15 @@ const SPEC = {
   // Always false with the sim's default (Burning Wound is spread by changing target), and it
   // uses an operator the compiler has no need for.
   skipLine(line) { return line.action === 'throw_glaive' && JSON.stringify(line).includes('active_dot.burning_wound'); },
-  // The one place this addon leaves the sim's list. With Exergy talented, Vengeful Retreat is
-  // shown whenever it is ready, to keep that buff up; the sim's list only presses it around
-  // Eye Beam and Metamorphosis. Asked for by the player.
+  // The one place this addon leaves the sim's list. Vengeful Retreat itself keeps the sim's
+  // timing (around Eye Beam and Metamorphosis).
   patchApl(text) {
     const from = 'actions+=/vengeful_retreat,use_off_gcd=1,if=';
     if (text.split(from).length !== 2) throw new Error('Vengeful Retreat line not found in the Havoc list');
     // Vengeful Retreat throws you out of melee. Unless Metamorphosis is the next press (it
     // sits higher in the list and lands you back on the target), Felblade is shown next to
     // get back in. Also asked for by the player; the sim does not model the distance.
-    const lines = text.replace(from, from + 'talent.exergy|').split('\n');
+    const lines = text.split('\n');
     const i = lines.findIndex(l => l.startsWith(from));
     lines.splice(i + 1, 0, 'actions+=/felblade,if=buff.retreated.up');
     return lines.join('\n');

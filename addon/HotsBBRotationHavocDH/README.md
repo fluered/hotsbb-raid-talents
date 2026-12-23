@@ -15,11 +15,9 @@ settings, own `/hbh` command.
 
 - Both hero trees: Fel-Scarred and Aldrachi Reaver.
 - Vengeful Retreat, Felblade and The Hunt are part of the rotation and are shown.
-- Two places leave the sim's list, both asked for by the player:
-  - With Exergy talented, Vengeful Retreat is shown whenever it is ready, to keep that buff
-    up. The sim's list only presses it around Eye Beam and Metamorphosis.
-  - After Vengeful Retreat the next press shown is Metamorphosis when the sim wants it,
-    otherwise Felblade, to get back to the target.
+- One place leaves the sim's list, asked for by the player: after Vengeful Retreat the next
+  press shown is Metamorphosis when the sim wants it, otherwise Felblade, to get back to
+  the target. Vengeful Retreat itself keeps the sim's timing.
 - Fury: hidden. Only known as above or below what Eye Beam, Blade Dance and Chaos Strike cost.
 - Metamorphosis: read from Chaos Strike and Blade Dance turning into Annihilation and
   Death Sweep.
