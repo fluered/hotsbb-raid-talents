@@ -29,7 +29,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-22 #1"
+local BUILD = "Fury Warrior 2026-12-22 #2"
 
 local DEFAULTS = {
   enabled = true,
@@ -316,7 +316,14 @@ local unknownCasts = {} -- my recent casts that matched no rotation spell, for /
 local function OnPlayerCast(spellID)
   if not rules then return end
   local id = plain(spellID)
-  local token = TokenFor(id)
+  -- One press can report several casts: each weapon's hit, or glaives a talent throws for
+  -- you. Only the spell's own ID counts as a press here, and only once per press.
+  local token = id and idToToken[id]
+  if not token then
+    local over = id and C_Spell.GetOverrideSpell and plain(C_Spell.GetOverrideSpell(id))
+    token = over and over ~= id and idToToken[over] or nil
+  end
+  if token and lastCast[token] and GetTime() - lastCast[token] < 0.5 then return end
   if not token then
     -- Procs fire many of these; keep one line per spell, with a count.
     local count = 1
