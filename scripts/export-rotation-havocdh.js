@@ -52,6 +52,8 @@ const SPEC = {
   rechargeCuts: [],
   buffs: {
     essence_break: { gain: ['essence_break'], duration: 4 },
+    // Just jumped back with Vengeful Retreat and not yet returned to the target.
+    retreated: { gain: ['vengeful_retreat'], lose: ['felblade', 'fel_rush', 'metamorphosis', 'the_hunt'], duration: 4 },
     initiative: { gain: ['vengeful_retreat'], duration: 5, talent: 388108 },
     // Vengeful Retreat and The Hunt arm Inertia; Felblade or Fel Rush sets it off.
     inertia_trigger: { gain: ['vengeful_retreat', 'the_hunt'], lose: ['felblade', 'fel_rush'], duration: 12, talent: 427640 },
@@ -134,7 +136,13 @@ const SPEC = {
   patchApl(text) {
     const from = 'actions+=/vengeful_retreat,use_off_gcd=1,if=';
     if (text.split(from).length !== 2) throw new Error('Vengeful Retreat line not found in the Havoc list');
-    return text.replace(from, from + 'talent.exergy|');
+    // Vengeful Retreat throws you out of melee. Unless Metamorphosis is the next press (it
+    // sits higher in the list and lands you back on the target), Felblade is shown next to
+    // get back in. Also asked for by the player; the sim does not model the distance.
+    const lines = text.replace(from, from + 'talent.exergy|').split('\n');
+    const i = lines.findIndex(l => l.startsWith(from));
+    lines.splice(i + 1, 0, 'actions+=/felblade,if=buff.retreated.up');
+    return lines.join('\n');
   },
   skipLists: ['precombat', 'items'],
   ignoredActions: ['auto_attack', 'retarget_auto_attack', 'pick_up_fragment', 'potion', 'snapshot_stats', 'use_items', 'use_item',
