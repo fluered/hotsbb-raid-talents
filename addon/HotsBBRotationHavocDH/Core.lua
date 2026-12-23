@@ -29,7 +29,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-22 #2"
+local BUILD = "Havoc DH 2026-12-22 #3"
 
 local DEFAULTS = {
   enabled = true,

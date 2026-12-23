@@ -43,7 +43,7 @@ const SPEC = {
   },
   talents: {
     violent_transformation: 452409, a_fire_inside: 427775, chaotic_transformation: 388112, eternal_hunt: 1270898,
-    burning_wound: 391189, screaming_brutality: 1220506, initiative: 388108, inertia: 427640, demonic: 213410,
+    burning_wound: 391189, exergy: 206476, screaming_brutality: 1220506, initiative: 388108, inertia: 427640, demonic: 213410,
   },
   heroTrees: { felscarred: 452402, aldrachi_reaver: 442290 },
   // Cooldowns the rules compare against a number: timed from my own cast, since the game
@@ -128,6 +128,14 @@ const SPEC = {
   // Always false with the sim's default (Burning Wound is spread by changing target), and it
   // uses an operator the compiler has no need for.
   skipLine(line) { return line.action === 'throw_glaive' && JSON.stringify(line).includes('active_dot.burning_wound'); },
+  // The one place this addon leaves the sim's list. With Exergy talented, Vengeful Retreat is
+  // shown whenever it is ready, to keep that buff up; the sim's list only presses it around
+  // Eye Beam and Metamorphosis. Asked for by the player.
+  patchApl(text) {
+    const from = 'actions+=/vengeful_retreat,use_off_gcd=1,if=';
+    if (text.split(from).length !== 2) throw new Error('Vengeful Retreat line not found in the Havoc list');
+    return text.replace(from, from + 'talent.exergy|');
+  },
   skipLists: ['precombat', 'items'],
   ignoredActions: ['auto_attack', 'retarget_auto_attack', 'pick_up_fragment', 'potion', 'snapshot_stats', 'use_items', 'use_item',
     'arcane_torrent'],
@@ -331,7 +339,7 @@ function makeCompiler(spec, variables) {
 }
 
 function compileSpec(spec, aplText) {
-  const parsed = parseApl(aplText);
+  const parsed = parseApl(spec.patchApl ? spec.patchApl(aplText) : aplText);
   const variables = {};
   for (const lines of Object.values(parsed)) for (const line of lines) {
     if (line.action === 'variable' && !(line.options.name in variables)) variables[line.options.name] = line.options;
