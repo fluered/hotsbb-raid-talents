@@ -29,7 +29,7 @@ _G.HotsBBRotationArmsWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Arms Warrior 2026-12-22 #3"
+local BUILD = "Arms Warrior 2026-12-22 #4"
 
 local DEFAULTS = {
   enabled = true,
@@ -340,6 +340,11 @@ local function OnPlayerCast(spellID)
   if passive and HasTalent(passive) then return end
   local now = GetTime()
   lastCast[token] = now
+  -- A button and the spell it turns into share one cooldown (Thunder Clap and Thunder
+  -- Blast): a press of either starts it for both.
+  for base, turned in pairs(rules.hiddenBy or {}) do
+    if turned == token then lastCast[base] = now elseif base == token and rules.spells[turned] then lastCast[turned] = now end
+  end
   lastPressAt = now
   wipe(heldShort) -- whatever was short before this cast paid or brought focus is out of date
   CountChargeSpent(token)
@@ -500,6 +505,11 @@ local function ExactCooldown(token, id)
   if depleted and not exact.remains and model and cast then
     local length = snapshot[token] and snapshot[token].duration
     if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
+    -- A buff of mine that halves this cooldown while it is up (Avatar and Thunder Clap).
+    local half = model.halfDuring and rules.buffs[model.halfDuring]
+    if length and half and buffStart[model.halfDuring] and GetTime() - buffStart[model.halfDuring] < half.duration then
+      length = length / 2
+    end
     if length and DownSeenAt() < cast + length + CHARGE_GRACE then
       local left = math.max(0, cast + length - GetTime() - wait)
       if left <= QUEUE_SLACK then left = 0 end

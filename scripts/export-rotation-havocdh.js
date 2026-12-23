@@ -420,7 +420,7 @@ function emit(spec, lists, hash) {
   out.push('    },');
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
-  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''} }`).join(', ')} },`);
+  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''}${v.halfDuring ? `, halfDuring = ${luaStr(v.halfDuring)}` : ''} }`).join(', ')} },`);
   out.push('    rechargeCuts = {},');
   out.push(`    needs = { ${Object.entries(spec.needs || {}).map(([k, v]) => `${luaKey(k)} = { ${v.glow ? 'glow = ' + luaStr(v.glow) : 'buff = ' + luaStr(v.buff)} }`).join(', ')} },`);
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);

@@ -49,7 +49,9 @@ const SPEC = {
   heroTrees: { colossus: 436358, mountain_thane: 434969 },
   // Cooldowns the rules compare against a number: timed from my own cast, since the game
   // hides the time left. Resets and talent cuts make these an upper bound.
-  cooldownModel: { shield_slam: { model: 'hasted', base: 9 } },
+  cooldownModel: { shield_slam: { model: 'hasted', base: 9 },
+    // Seen in game: Thunder Clap comes back in half the time while Avatar is up.
+    thunder_clap: { model: 'hasted', base: 6, halfDuring: 'avatar' }, thunder_blast: { model: 'hasted', base: 6, halfDuring: 'avatar' } },
   rechargeCuts: [],
   // Buffs that follow from my own casts.
   buffs: {
@@ -376,7 +378,7 @@ function emit(spec, lists, hash) {
   out.push('    },');
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
-  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''} }`).join(', ')} },`);
+  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''}${v.halfDuring ? `, halfDuring = ${luaStr(v.halfDuring)}` : ''} }`).join(', ')} },`);
   out.push('    rechargeCuts = {},');
   out.push(`    needs = { ${Object.entries(spec.needs || {}).map(([k, v]) => `${luaKey(k)} = { ${v.glow ? 'glow = ' + luaStr(v.glow) : 'buff = ' + luaStr(v.buff)} }`).join(', ')} },`);
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
