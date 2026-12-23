@@ -28,7 +28,7 @@ _G.HotsBBRotationFrostDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Frost DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbf why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Frost DK 2026-12-20 #6"
+local BUILD = "Frost DK 2026-12-22 #7"
 
 local DEFAULTS = {
   enabled = true,
@@ -300,9 +300,12 @@ local function CountChargeSpent(token)
   end
 end
 
+local CountCastPower -- defined with the Frost reads below
+
 local function OnPlayerCast(spellID)
   if not rules then return end
   local token = TokenFor(plain(spellID))
+  CountCastPower(plain(spellID), token)
   if not token then return end
   -- A spell a talent made passive still reports casts (Remorseless Winter with Frozen
   -- Dominion pulses about once a second); those are not presses.
@@ -633,17 +636,88 @@ end
 
 local function PowerMax() return powerMaxSnap or 100 end
 
+-- Runic power counted by hand: a floor built only from gains that are certain (runes
+-- spent, and the casts listed in rules.powerCount), less every spend at its highest cost.
+local powerFloor = 0
+local powerSpentAt = 0   -- when I last paid runic power; the client's "affordable" lags a moment
+local runeReady = {}     -- [rune] = was it ready when last looked at
+
+local function PowerCount()
+  local pc = rules and rules.powerCount
+  if not pc or (pc.offWith and HasTalent(pc.offWith)) then return nil end
+  return pc
+end
+
+local function AddPower(amount)
+  powerFloor = math.max(0, math.min(PowerMax(), powerFloor + amount))
+end
+
+-- A rune that was ready and now is not was spent, and each rune spent gives runic power.
+local function ScanRunes()
+  local pc = PowerCount()
+  if not pc or not GetRuneCooldown then return end
+  for i = 1, 6 do
+    local ok, _, _, ready = pcall(GetRuneCooldown, i)
+    ready = plain(ready)
+    if not ok or type(ready) ~= "boolean" then runeReady[i] = nil
+    else
+      if runeReady[i] == true and ready == false then AddPower(pc.perRune) end
+      runeReady[i] = ready
+    end
+  end
+end
+
+function CountCastPower(spellID, token)
+  local pc = PowerCount()
+  if not pc then return end
+  ScanRunes() -- what this cast spent in runes, before anything else moves
+  local cost = pc.spends[spellID]
+  if cost then
+    if spellID == rules.powerSpell and powerCostSnap then cost = math.max(cost, powerCostSnap) end
+    AddPower(-cost)
+    powerSpentAt = GetTime()
+  end
+  for _, gain in ipairs(pc.gains) do
+    if gain.cast == token and (not gain.talent or HasTalent(gain.talent))
+      and (not gain.glow or GlowAtCast(gain.glow)) then
+      AddPower(gain.amount)
+    end
+  end
+end
+
 -- Runic power now. Exact when the client gives it; otherwise above or below what Frost
 -- Strike costs.
 local function PowerRange()
   local p = plain(UnitPower("player", RUNIC_POWER))
-  if type(p) == "number" then return p, p, true end
+  if type(p) == "number" then powerFloor = p return p, p, true end
   local cost = powerCostSnap or rules.powerCost
   local usable, short = C_Spell.IsSpellUsable(rules.powerSpell)
   usable, short = plain(usable), plain(short)
-  if usable == true then return cost, PowerMax(), false end
-  if usable == false and short == true then return 0, cost - 1, false end
-  return 0, PowerMax(), false
+  local lo, hi = 0, PowerMax()
+  if usable == true then lo = cost
+  elseif usable == false and short == true then hi = cost - 1 end
+  local pc = PowerCount()
+  if not pc then return lo, hi, false end
+  ScanRunes()
+  -- Just after paying, "affordable" can still be the answer from before the payment.
+  local settled = GetTime() - powerSpentAt > 0.3
+  for _, anchor in ipairs(pc.anchors) do
+    if HasTalent(anchor.talent) then
+      local can, lacks = C_Spell.IsSpellUsable(anchor.spell)
+      can, lacks = plain(can), plain(lacks)
+      if can == true then
+        if settled then lo = math.max(lo, anchor.cost) end
+      elseif can == false and lacks == true then
+        hi = math.min(hi, anchor.cost - 1)
+      end
+    end
+  end
+  if lo > hi then lo = hi end                     -- "not enough for it" outranks "enough for that"
+  -- The game says less than I counted: something was paid that I did not see. Start over
+  -- from what is affordable.
+  if powerFloor > hi then powerFloor = lo end
+  if settled and lo > powerFloor then powerFloor = lo end
+  return math.max(lo, powerFloor), hi, false, true
 end
 
 local function SnapshotPower()
@@ -684,9 +758,11 @@ local function ProbeReport()
   out[#out + 1] = "  glow events seen this session: " .. glowEvents
   local nlo, nhi, nexact = RuneCount()
   out[#out + 1] = ("  runes at next press: %d to %d (%s)"):format(nlo, nhi, nexact and "exact, from the game" or "hidden, judged from whether Obliterate is affordable")
-  local plo, phi, pexact = PowerRange()
+  local plo, phi, pexact, pcounted = PowerRange()
   out[#out + 1] = ("  runic power: %d to %d (%s); cap %s, Frost Strike cost %s"):format(plo, phi,
-    pexact and "exact, from the game" or "hidden, judged from whether Frost Strike is affordable",
+    pexact and "exact, from the game"
+      or pcounted and ("hidden; at least " .. powerFloor .. " by my count of runes spent, and what is affordable")
+      or "hidden, judged from whether Frost Strike is affordable",
     tostring(powerMaxSnap or "unread"), tostring(powerCostSnap or "unread"))
   return out
 end
@@ -1400,6 +1476,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("PLAYER_TALENT_UPDATE")
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("RUNE_POWER_UPDATE")
     events:RegisterEvent("UNIT_SPELL_HASTE")
     events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
@@ -1442,7 +1519,10 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     LoadSpec()
     SnapshotPower()
     Refresh()
+  elseif event == "RUNE_POWER_UPDATE" then
+    ScanRunes()
   elseif event == "PLAYER_REGEN_ENABLED" then
+    powerFloor = 0 -- runic power drains out of combat; an exact reading takes over if there is one
     wipe(prevGcd)
     SnapshotSpells()
     SnapshotPower()

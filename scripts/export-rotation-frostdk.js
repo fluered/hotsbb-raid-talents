@@ -106,6 +106,23 @@ const SPEC = {
   runeCost: 2,
   powerSpell: 49143,  // Frost Strike
   powerCost: 35,      // used only if the client will not report the cost
+  // Runic power is hidden in combat, so the addon counts a floor by hand from what is
+  // certain. Measured on combat logs: every rune spent gives 10, Reaper's Mark gives 20,
+  // a Rime Howling Blast gives 8 (Rage of the Frozen Champion). Random gains are left out,
+  // so the count is never above the truth. Costs are taken at their highest.
+  powerCount: {
+    perRune: 10,
+    gains: [
+      { cast: 'reapers_mark', amount: 20 },
+      { cast: 'howling_blast', amount: 8, talent: 377076, glow: 'rime' },
+    ],
+    // By spell ID, since Death Strike and Death Coil are not rotation spells.
+    spends: { 49143: 35, 194913: 35, 1249658: 60, 49998: 45, 47541: 30 },
+    // Being able to afford these says runic power is at least their cost.
+    anchors: [{ spell: 1249658, cost: 60, talent: 1249658 }],
+    // Icy Onslaught raises Frost Strike's cost by a hidden number of stacks: no count then.
+    offWith: 1230272,
+  },
   // Comparisons on runic power the addon usually cannot settle, and what to take then.
   // Keyed by the exact text in the list, so a changed list fails loudly here.
   assume: {
@@ -360,6 +377,15 @@ function emit(spec, lists, hash) {
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base} }`).join(', ')} },`);
   out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
+  if (spec.powerCount) {
+    const pc = spec.powerCount;
+    out.push('    powerCount = {');
+    out.push(`      perRune = ${pc.perRune}, offWith = ${pc.offWith},`);
+    out.push(`      gains = { ${pc.gains.map(g => `{ cast = ${luaStr(g.cast)}, amount = ${g.amount}${g.talent ? `, talent = ${g.talent}` : ''}${g.glow ? `, glow = ${luaStr(g.glow)}` : ''} }`).join(', ')} },`);
+    out.push(`      spends = { ${Object.entries(pc.spends).map(([id, c]) => `[${id}] = ${c}`).join(', ')} },`);
+    out.push(`      anchors = { ${pc.anchors.map(a => `{ spell = ${a.spell}, cost = ${a.cost}, talent = ${a.talent} }`).join(', ')} },`);
+    out.push('    },');
+  }
   out.push('    rechargeCuts = {');
   for (const c of spec.rechargeCuts) {
     out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}, talent = ${c.talent}, glow = ${luaStr(c.glow)} },`);

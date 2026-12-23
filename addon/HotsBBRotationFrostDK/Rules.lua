@@ -25,6 +25,12 @@ HotsBBFrostRules = {
     passiveWith = { remorseless_winter = 377226 },
     cooldownModel = { pillar_of_frost = { model = "fixed", base = 45 }, breath_of_sindragosa = { model = "fixed", base = 90 }, reapers_mark = { model = "fixed", base = 45 }, remorseless_winter = { model = "fixed", base = 20 } },
     noWait = { frost_strike = true, glacial_advance = true },
+    powerCount = {
+      perRune = 10, offWith = 1230272,
+      gains = { { cast = "reapers_mark", amount = 20 }, { cast = "howling_blast", amount = 8, talent = 377076, glow = "rime" } },
+      spends = { [47541] = 30, [49143] = 35, [49998] = 45, [194913] = 35, [1249658] = 60 },
+      anchors = { { spell = 1249658, cost = 60, talent = 1249658 } },
+    },
     rechargeCuts = {
       { cast = "howling_blast", spell = "empower_rune_weapon", seconds = 6, talent = 1238680, glow = "rime" },
     },
