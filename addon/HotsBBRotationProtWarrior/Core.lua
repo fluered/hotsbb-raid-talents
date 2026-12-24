@@ -29,7 +29,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-23 #6"
+local BUILD = "Prot Warrior 2026-12-23 #7"
 
 local DEFAULTS = {
   enabled = true,
@@ -71,6 +71,104 @@ local flagsAt = 0        -- when that was
 local heldShort = {}     -- [spellID] = true: short of focus earlier in this GCD (see ShortOfPower)
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
+
+-- ── Recorder ─────────────────────────────────────────────────────────────────
+-- Every fight is written down as it happens (icon changes and presses), so a pull can be
+-- looked at afterwards without pasting /hbp why mid-raid. It lives in the saved variables,
+-- which the game only writes to disk at /reload or logout. /hbp keep pins the last boss
+-- so that it is never trimmed.
+local REC_LINES_MAX, REC_FIGHT_MAX, REC_KEPT_MAX = 12000, 3000, 30
+local rec, recFight, recBoss
+local function RecInit()
+  local r = db.record
+  db.record = type(r) == "table" and type(r.fights) == "table" and r or { fights = {} }
+  rec, recFight = db.record, nil
+end
+local function RecTrim()
+  local total, kept = 0, 0
+  for _, f in ipairs(rec.fights) do
+    if f.keep then kept = kept + 1 else total = total + #f.lines end
+  end
+  local i = 1
+  while i <= #rec.fights and (total > REC_LINES_MAX or kept > REC_KEPT_MAX) do
+    local f = rec.fights[i]
+    if f == recFight then
+      i = i + 1
+    elseif f.keep and kept > REC_KEPT_MAX then
+      kept = kept - 1
+      table.remove(rec.fights, i)
+    elseif not f.keep and total > REC_LINES_MAX then
+      total = total - #f.lines
+      table.remove(rec.fights, i)
+    else
+      i = i + 1
+    end
+  end
+end
+local function RecLine(fmt, ...)
+  local f = recFight
+  if not f or #f.lines >= REC_FIGHT_MAX then return end
+  local ok, text = pcall(string.format, fmt, ...)
+  if ok and type(text) == "string" then
+    f.lines[#f.lines + 1] = ("%.2f %s"):format(GetTime() - f.t0, text)
+  end
+end
+local function RecOpen()
+  if not rec or not rules then return end
+  if not recFight then
+    recFight = { started = date and date("%Y-%m-%d %H:%M:%S") or "?", t0 = GetTime(), build = BUILD, lines = {} }
+    rec.fights[#rec.fights + 1] = recFight
+    RecTrim()
+    local c = shownLog[1]
+    if c then RecLine("icon %s (%s) %s; showing since before the fight", tostring(c.label or "nothing"), tostring(c.source or "-"), tostring(c.targets or "-")) end
+  end
+  if recBoss then recFight.boss = recBoss end
+end
+local function RecClose()
+  local f = recFight
+  if not f then return end
+  f.length = math.floor((GetTime() - f.t0) * 10 + 0.5) / 10
+  f.t0 = nil
+  recFight = nil
+  if #f.lines <= 1 and rec.fights[#rec.fights] == f then table.remove(rec.fights) end
+end
+local function RecResult(name, success)
+  local f = recFight or (rec and rec.fights[#rec.fights])
+  if f and f.boss == name then f.result = success == 1 and "kill" or "wipe" end
+end
+local function RecKeep(arg)
+  if not rec then return end
+  local pick
+  if arg ~= "last" then
+    for i = #rec.fights, 1, -1 do
+      if rec.fights[i].boss then pick = rec.fights[i] break end
+    end
+  end
+  pick = pick or rec.fights[#rec.fights]
+  if not pick then Print("nothing recorded yet.") return end
+  pick.keep = true
+  if arg and arg ~= "" and arg ~= "last" then pick.note = arg end
+  Print(("kept %s (%s, %d lines). It is written to disk at your next /reload or logout."):format(
+    pick.boss or "the last fight", pick.started, #pick.lines))
+end
+local recFrame = CreateFrame("Frame")
+recFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+recFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+recFrame:RegisterEvent("ENCOUNTER_START")
+recFrame:RegisterEvent("ENCOUNTER_END")
+recFrame:SetScript("OnEvent", function(_, event, _, name, _, _, success)
+  if event == "PLAYER_REGEN_DISABLED" then
+    RecOpen()
+  elseif event == "PLAYER_REGEN_ENABLED" then
+    RecClose()
+  elseif event == "ENCOUNTER_START" then
+    recBoss = name
+    if recFight or UnitAffectingCombat("player") then RecOpen() end
+  elseif event == "ENCOUNTER_END" then
+    RecResult(name, success)
+    recBoss = nil
+  end
+end)
 
 -- A value the client marked secret cannot be compared or branched on; treat it as absent.
 local function plain(v)
@@ -362,6 +460,8 @@ local function OnPlayerCast(spellID)
     end
   end
   history[31] = nil
+  RecLine("press %s; icon %s for %.1fs (%s), %s", token, tostring(press.shown or "nothing"), press.shownFor or 0,
+    tostring(press.source or "-"), tostring(press.targets or "-"))
   table.insert(prevGcd, 1, token)
   prevGcd[4] = nil
   for name, buff in pairs(rules.buffs) do
@@ -1308,6 +1408,10 @@ local function Refresh()
       ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt,
       short = #short > 0 and "; not enough rage for " .. table.concat(short, ", ") or "" })
     shownLog[61] = nil
+    local shown = shownLog[1]
+    RecLine("icon %s (%s) %s, %s; gcd %.2f; %s; %s%s; blizzard %s; rule %s", tostring(shown.label or "nothing"), tostring(shown.source or "-"),
+      tostring(shown.targets or "-"), tostring(shown.target or "-"), shown.gcdLeft or 0, tostring(shown.state or "-"), shown.ready and "ready" or "not ready",
+      tostring(shown.short or ""), blizzardID and SpellName(blizzardID) or "nothing", line and line.raw or "-")
   else
     shownLog[1].source = source -- same spell, but maybe for another reason by now
   end
@@ -1617,13 +1721,16 @@ local function Slash(msg)
     if arg == "auto" then db.enemies = "auto"
     elseif tonumber(arg) then db.enemies = math.max(1, math.floor(tonumber(arg)))
     else Print("usage: /hbp targets auto | <number>") return end
+  elseif cmd == "keep" or cmd == "save" or cmd == "boss" then RecKeep(arg) return
   elseif cmd == "why" then ShowWhy() return
   elseif cmd == "reset" then
     lastError, retryAt = nil, 0
+    local record = db.record -- settings go back to default; recorded fights stay
     for k in pairs(db) do db[k] = nil end
+    db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hbp lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | reset")
+    Print("/hbp lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
     return
   end
   ApplyLayout()
@@ -1642,6 +1749,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     for k, v in pairs(DEFAULTS) do
       if db[k] == nil then db[k] = type(v) == "table" and { unpack(v) } or v end
     end
+    RecInit()
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
     events:RegisterEvent("TRAIT_CONFIG_UPDATED")
