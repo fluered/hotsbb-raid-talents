@@ -1,7 +1,7 @@
 # Rotation addons built from one base
 
-Arms, Fury and Protection Warrior and Havoc Demon Hunter are the same addon with different
-settings. Their files in `addon/` are **built**; do not edit them there.
+Beast Mastery Hunter, Arms, Fury and Protection Warrior and Havoc Demon Hunter are the same
+addon with different settings. Their files in `addon/` are **built**; do not edit them there.
 
 | Folder / file | What it holds |
 | --- | --- |
@@ -10,6 +10,10 @@ settings. Their files in `addon/` are **built**; do not edit them there.
 | `lib/compile.js` | Turns a SimulationCraft priority list into `Rules.lua`. |
 | `*.simc` | The priority lists as last fetched. |
 | `test/`, `test.js` | Tests that run the addons outside the game against a stand-in for the WoW client. |
+
+What only some specs need is switched on from the spec file, not copied: `pet` (count the
+enemies around the pet instead of around me) and `atNextPress` (a buff judged by what is left
+when the next press lands) are Beast Mastery's.
 
 ## Changing something
 

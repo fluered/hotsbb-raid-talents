@@ -1,3 +1,5 @@
+-- BUILT FILE. Do not edit it here: change scripts/rotation/base/Engine.lua (shared by every addon built
+-- from that base) and run  node scripts/rotation/build.js
 -- HotsBB Rotation - Fury Warrior — rule engine (own copy; the Beast Mastery addon has its own). Pure Lua: no WoW API in this file, everything it knows
 -- about the game arrives through the `env` table Core.lua builds each evaluation. That
 -- keeps it runnable outside the client (see README, "Testing without the game").

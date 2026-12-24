@@ -1,4 +1,6 @@
--- HotsBB Rotation — rule engine. Pure Lua: no WoW API in this file, everything it knows
+-- BUILT FILE. Do not edit it here: change scripts/rotation/base/Engine.lua (shared by every addon built
+-- from that base) and run  node scripts/rotation/build.js
+-- HotsBB Rotation - Beast Mastery — rule engine (own copy; the Beast Mastery addon has its own). Pure Lua: no WoW API in this file, everything it knows
 -- about the game arrives through the `env` table Core.lua builds each evaluation. That
 -- keeps it runnable outside the client (see README, "Testing without the game").
 --
@@ -48,6 +50,7 @@ local function cooldownValue(env, token, field)
   local recharge = cd.duration or HUGE -- one cooldown / one charge, as measured out of combat
 
   -- Figures the client gave outright beat anything worked out below.
+  if field == "max_charges" then return max, max end
   if field == "full_recharge_time" and cd.fullRecharge then return cd.fullRecharge, cd.fullRecharge end
   if field == "charges_fractional" and cd.charges then return cd.charges, cd.charges end
   if field == "charges" and cd.charges then local n = math.floor(cd.charges); return n, n end
@@ -65,6 +68,8 @@ local function cooldownValue(env, token, field)
         -- Counted from my own cast. Always an upper bound (resets and reductions only
         -- shorten it); a lower bound too when the rules say nothing shortens this one.
         hi = math.max(EPS, recharge - cd.sinceCast)
+        -- Spending shortens it (Anger Management), but never below minLength.
+        if cd.minLength then lo = math.max(EPS, cd.minLength - cd.sinceCast) end
         if cd.model == "fixed" then
           lo = hi
         elseif cd.model == "hasted" then
@@ -146,11 +151,35 @@ eval = function(node, env, token)
   elseif kind == "unk" then return 0, HUGE
   elseif kind == "talent" then return fromTruth(env.talent(node[2]) and true or false)
   elseif kind == "enemies" then local n = env.enemies(); return n, n
+  elseif kind == "boss" then return env.boss()
   elseif kind == "gcd" then return env.gcd()
   elseif kind == "exec" then return env.castTime(token)
   elseif kind == "prev" then return fromTruth(env.prevGcd(node[2]) == node[3])
   elseif kind == "cd" then return cooldownValue(env, node[2], node[3])
   elseif kind == "buff" then return buffValue(env, node[2], node[3])
+  elseif kind == "glow" then return env.glow(node[2])
+  elseif kind == "counter" then return env.counter(node[2])
+  elseif kind == "bstack" then return env.buffStacks(node[2])
+  elseif kind == "rune" then return env.runes()
+  elseif kind == "usable" then return fromTruth(env.usableNow(node[2]))
+  elseif kind == "latched" then return fromTruth(env.latchedUsable(node[2], node[3]))
+  elseif kind == "power" then return env.power()
+  elseif kind == "deficit" then
+    local lo, hi = env.power()
+    local max = env.powerMax()
+    return math.max(0, max - hi), math.max(0, max - lo)
+  elseif kind == "assume" then
+    -- A comparison the addon often cannot settle, with the answer to use when it cannot.
+    local lo, hi = eval(node[3], env, token)
+    if truth(lo, hi) == nil then return node[2], node[2] end
+    return lo, hi
+  elseif kind == "if" then
+    local t = truth(eval(node[2], env, token))
+    if t == true then return eval(node[3], env, token) end
+    if t == false then return eval(node[4], env, token) end
+    local alo, ahi = eval(node[3], env, token)
+    local blo, bhi = eval(node[4], env, token)
+    return math.min(alo, blo), math.max(ahi, bhi)
   elseif kind == "not" then
     local t = truth(eval(node[2], env, token))
     if t ~= nil then t = not t end

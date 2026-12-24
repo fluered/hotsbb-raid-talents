@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Compiles SimulationCraft's Frost Death Knight priority list into
 // addon/HotsBBRotationFrostDK/Rules.lua. A separate addon and a separate script on purpose:
-// the Beast Mastery addon (export-rotation.js, addon/HotsBBRotation) is not touched by this.
+// the Beast Mastery addon (scripts/rotation, addon/HotsBBRotation) is not touched by this.
 //
-// Same idea as export-rotation.js: in combat the client hides cooldown times, buffs, runes
+// Same idea as scripts/rotation: in combat the client hides cooldown times, buffs, runes
 // and runic power from addons, so every term of the list is resolved HERE into a node the
 // addon can evaluate from what is still readable, or into `unk` (unknown, settled by
 // Blizzard's own suggestion). What Frost adds over Beast Mastery:

@@ -258,15 +258,22 @@ function emit(spec, lists, hash) {
   out.push(`    label = ${luaStr(spec.label)},`);
   out.push(`    source = ${luaStr(spec.url)},`);
   out.push(`    aplHash = ${luaStr(hash)},`);
-  out.push(`    rangeSpell = ${spec.rangeSpell},`);
+  if (spec.rangeSpell) out.push(`    rangeSpell = ${spec.rangeSpell},`);
+  if (spec.pet) out.push(`    pet = { radius = ${spec.pet.radius}, memory = ${spec.pet.memory} },`);
+  if (spec.atNextPress) out.push(`    atNextPress = { buff = ${luaStr(spec.atNextPress.buff)}, spell = ${luaStr(spec.atNextPress.spell)}, label = ${luaStr(spec.atNextPress.label)} },`);
   out.push(`    powerAnchors = { ${spec.powerAnchors.map(a => `{ spell = ${a.spell}, cost = ${a.cost}${a.talent ? `, talent = ${a.talent}` : ''}${a.freeGlow ? `, freeGlow = ${luaStr(a.freeGlow)}` : ''}${a.onlyBelow ? ', onlyBelow = true' : ''} }`).join(', ')} },`);
   out.push('    spells = {');
   for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
   out.push('    },');
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
-  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''}${v.halfDuring ? `, halfDuring = ${luaStr(v.halfDuring)}` : ''}${v.min ? `, min = ${v.min}` : ''} }`).join(', ')} },`);
-  out.push('    rechargeCuts = {},');
+  out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''}${v.halfDuring ? `, halfDuring = ${luaStr(v.halfDuring)}` : ''}${v.min ? `, min = ${v.min}` : ''}${v.cut ? `, cut = { talent = ${v.cut.talent}, seconds = ${v.cut.seconds} }` : ''} }`).join(', ')} },`);
+  if (!spec.rechargeCuts.length) out.push('    rechargeCuts = {},');
+  else {
+    out.push('    rechargeCuts = {');
+    for (const c of spec.rechargeCuts) out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}${c.talent ? `, talent = ${c.talent}` : ''}${c.glow ? `, glow = ${luaStr(c.glow)}` : ''}${c.hasted ? ', hasted = true' : ''} },`);
+    out.push('    },');
+  }
   out.push(`    needs = { ${Object.entries(spec.needs || {}).map(([k, v]) => `${luaKey(k)} = { ${v.glow ? 'glow = ' + luaStr(v.glow) : 'buff = ' + luaStr(v.buff)} }`).join(', ')} },`);
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);
@@ -321,8 +328,6 @@ function emit(spec, lists, hash) {
   out.push('');
   return out.join('\n');
 }
-
-// ── Main ────────────────────────────────────────────────────────────────────
 
 // Git may check these files out with CRLF on Windows; that is not a content change.
 const hashOf = text => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);

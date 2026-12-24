@@ -31,7 +31,7 @@ _G.HotsBBRotationBloodDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Blood DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbb why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Blood DK 2026-12-23 #4"
+local BUILD = "Blood DK 2026-12-23 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -1713,7 +1713,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
   elseif event == "PLAYER_REGEN_ENABLED" then
     wipe(prevGcd)
     -- Timers for my debuffs on a target: the fight is over, so the next target has none.
-    for name, buff in pairs(rules.buffs or {}) do
+    for name, buff in pairs(rules and rules.buffs or {}) do
       if buff.onTarget then buffStart[name], buffStacks[name] = nil, nil end
     end
     SnapshotSpells()

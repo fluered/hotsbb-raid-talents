@@ -1,7 +1,17 @@
--- HotsBB Rotation — next-cast icon for Beast Mastery, driven by SimulationCraft's priority
--- list (Rules.lua, generated) and settled by Blizzard's Assisted Combat where the client
--- hides the state the list asks about. Engine.lua holds the rule logic; this file is the
--- WoW side: what can still be read in combat, cast tracking, the icon, slash commands.
+-- BUILT FILE. Do not edit it here: change scripts/rotation/base/Core.lua (shared by every addon built
+-- from that base) and run  node scripts/rotation/build.js
+-- HotsBB Rotation - Beast Mastery — next-cast icon for Beast Mastery Hunter, driven by
+-- SimulationCraft's priority list (Rules.lua, generated) and settled by Blizzard's Assisted
+-- Combat where the client hides the state the list asks about. Engine.lua holds the rule
+-- logic; this file is the WoW side: what can still be read in combat, cast tracking, the
+-- icon, slash commands. A separate addon from HotsBB Rotation (Beast Mastery): own globals,
+-- own saved settings, own /hbr command. It started as a copy of the Beast Mastery addon's Core.lua.
+--
+-- Beast Mastery-specific reads, all reported by /hbr why so a dummy test shows which ones work:
+--   C_SpellActivationOverlay.IsSpellOverlayed  Sudden Doom, from the button glow
+--   C_Spell.GetOverrideSpell                   a button that has become another spell:
+--   UnitPower, C_Spell.IsSpellUsable          focus, or which spells are affordable
+--   C_Spell.IsSpellInRange(a melee strike, unit)  which enemies are in melee, for the count
 --
 -- What is read in combat, and nothing else:
 --   C_AssistedCombat.GetNextCastSpell()       Blizzard's own suggestion
@@ -18,10 +28,10 @@ local Engine = HotsBBRotationEngine
 local HBR = {}
 _G.HotsBBRotation = HBR
 
-local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
+local CHAT_PREFIX = "|cff7ec8ffHotsBB Beast Mastery:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "2026-12-23 #17"
+local BUILD = "Beast Mastery 2026-12-23 #18"
 
 local DEFAULTS = {
   enabled = true,
@@ -49,6 +59,8 @@ local gcdLength, gcdLengthAt -- the GCD as last reported by the client, and when
 local chargeCount = {} -- [token] = { count, start }: charges counted from my casts
 local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
+local buffStacks = {}  -- [buff name] = stacks my own casts have built
+local counters = {}    -- [counter name] = { lo, hi, at }: a hidden stack count, as a range
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
 local lastError        -- text of the most recent evaluation error, shown by /hbr why
 local retryAt = 0      -- after an error, show Blizzard's pick until this time, then try again
@@ -184,6 +196,7 @@ local function BuildSpellMaps()
       if name then nameToToken[name] = token end
     end
   end
+  for id, token in pairs(rules.aliases or {}) do idToToken[id] = token end
 end
 
 -- Blizzard and cast events may report an override or a sibling ID of a rotation spell
@@ -264,7 +277,7 @@ local function LoadSpec()
   local specIndex = getIndex and getIndex()
   local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and HotsBBRotationRules and HotsBBRotationRules[specID] or nil
-  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(onGCD)
+  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffStacks); wipe(counters); wipe(onGCD)
   lastPressAt = nil
   wipe(chargeCount)
   -- history and shownLog are kept: a loading screen must not empty the /hbr why report.
@@ -275,6 +288,13 @@ local function LoadSpec()
 end
 
 -- ── Cast tracking ────────────────────────────────────────────────────────────
+
+local function SortedKeys(t)
+  local keys = {}
+  for key in pairs(t) do keys[#keys + 1] = key end
+  table.sort(keys)
+  return keys
+end
 
 local function Contains(list, value)
   if list then
@@ -351,6 +371,20 @@ local function SyncAllCharges()
   end
 end
 
+-- [spellID] = when its button was last seen glowing (kept current while it glows).
+local glowLastOn = {}
+local glowNow = {}
+
+-- The proc was up for a cast that has just gone off: glowing now, or until a moment ago.
+local function GlowAtCast(name)
+  local glow = rules.glows and rules.glows[name]
+  local now = GetTime()
+  for _, id in ipairs(glow and glow.spells or {}) do
+    if glowNow[id] or (glowLastOn[id] and now - glowLastOn[id] < 1.0) then return true end
+  end
+  return false
+end
+
 local function CountChargeSpent(token)
   local c = chargeCount[token]
   if c then
@@ -370,19 +404,48 @@ local function CountChargeSpent(token)
   end
   for _, cut in ipairs(rules.rechargeCuts or {}) do
     local other = cut.cast == token and chargeCount[cut.spell]
-    if other and other.start and (not cut.talent or HasTalent(cut.talent)) then
-      -- Scaled by haste like the recharge itself.
-      other.start = other.start - cut.seconds * (gcdLength or gcdMax) / 1.5
+    if other and other.start and (not cut.talent or HasTalent(cut.talent))
+      and (not cut.glow or GlowAtCast(cut.glow)) then
+      -- A cut marked hasted shrinks with haste like the recharge itself (GCD / 1.5 is the haste factor).
+      other.start = other.start - cut.seconds * (cut.hasted and (gcdLength or gcdMax) / 1.5 or 1)
     end
   end
 end
 
+local unknownCasts = {} -- my recent casts that matched no rotation spell, for /hbr why
+
 local function OnPlayerCast(spellID)
   if not rules then return end
-  local token = TokenFor(plain(spellID))
-  if not token then return end
+  local id = plain(spellID)
+  -- One press can report several casts: each weapon's hit, or glaives a talent throws for
+  -- you. Only the spell's own ID counts as a press here, and only once per press.
+  local token = id and idToToken[id]
+  if not token then
+    local over = id and C_Spell.GetOverrideSpell and plain(C_Spell.GetOverrideSpell(id))
+    token = over and over ~= id and idToToken[over] or nil
+  end
+  if token and lastCast[token] and GetTime() - lastCast[token] < 0.5 then return end
+  if not token then
+    -- Procs fire many of these; keep one line per spell, with a count.
+    local count = 1
+    for i, u in ipairs(unknownCasts) do
+      if id and u.id == id then count = u.count + 1; table.remove(unknownCasts, i) break end
+    end
+    table.insert(unknownCasts, 1, { id = id, name = id and SpellName(id), at = GetTime(), gcd = GCDLeft(), count = count })
+    unknownCasts[13] = nil
+    return
+  end
+  -- A spell a talent made passive still reports casts (Remorseless Winter with Frozen
+  -- Dominion pulses about once a second); those are not presses.
+  local passive = rules.passiveWith and rules.passiveWith[token]
+  if passive and HasTalent(passive) then return end
   local now = GetTime()
   lastCast[token] = now
+  -- A button and the spell it turns into share one cooldown (Thunder Clap and Thunder
+  -- Blast): a press of either starts it for both.
+  for base, turned in pairs(rules.hiddenBy or {}) do
+    if turned == token then lastCast[base] = now elseif base == token and rules.spells[turned] then lastCast[turned] = now end
+  end
   lastPressAt = now
   wipe(heldShort) -- whatever was short before this cast paid or brought focus is out of date
   CountChargeSpent(token)
@@ -405,9 +468,30 @@ local function OnPlayerCast(spellID)
   table.insert(prevGcd, 1, token)
   prevGcd[4] = nil
   for name, buff in pairs(rules.buffs) do
-    if Contains(buff.lose, token) then buffStart[name] = nil end
+    local up = buffStart[name] and now - buffStart[name] < buff.duration
+    if Contains(buff.lose, token) then buffStart[name], buffStacks[name], up = nil, nil, false end
+    if up and buff.extend and Contains(buff.extend.casts, token) then
+      buffStart[name] = buffStart[name] + buff.extend.seconds
+    end
     if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
+      buffStacks[name] = math.min(buff.maxStacks or 1, (up and buffStacks[name] or 0) + 1)
       buffStart[name] = now
+    end
+  end
+  for name, counter in pairs(rules.counters or {}) do
+    local s = counters[name] or { lo = 0, hi = 0 }
+    counters[name] = s
+    if s.at and now - s.at > counter.duration then s.lo, s.hi = 0, 0 end
+    for _, spend in ipairs(counter.spend) do
+      if spend.cast == token then
+        s.lo, s.hi = math.max(0, s.lo - spend.n), math.max(0, s.hi - spend.n)
+      end
+    end
+    for _, gain in ipairs(counter.gain) do
+      if gain.cast == token and (not gain.talent or HasTalent(gain.talent)) then
+        s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
+        s.at = now
+      end
     end
   end
 end
@@ -481,6 +565,7 @@ end
 -- lands. Every field is nil where the client hides it. ready: castable by then.
 -- Charges the client hides are estimated (estimated = true). One due within QUEUE_SLACK of
 -- the press counts as ready: the game queues a press made that early.
+local usableLatch = {}
 local QUEUE_SLACK = 0.1
 local function ExactCooldown(token, id)
   local depleted, recharging, maxCharges = ReadCooldown(id)
@@ -521,9 +606,14 @@ local function ExactCooldown(token, id)
   end
   -- A single cooldown the rules can time from my cast (Bestial Wrath, Wild Thrash).
   local model, cast = rules.cooldownModel[token], lastCast[token]
-  if depleted and not exact.remains and model and cast then
+  if depleted and not exact.remains and model and cast and not model.min then
     local length = snapshot[token] and snapshot[token].duration
     if model.model == "hasted" then length = model.base * (gcdLength or gcdMax) / 1.5 end
+    -- A buff of mine that halves this cooldown while it is up (Avatar and Thunder Clap).
+    local half = model.halfDuring and rules.buffs[model.halfDuring]
+    if length and half and buffStart[model.halfDuring] and GetTime() - buffStart[model.halfDuring] < half.duration then
+      length = length / 2
+    end
     if length and DownSeenAt() < cast + length + CHARGE_GRACE then
       local left = math.max(0, cast + length - GetTime() - wait)
       if left <= QUEUE_SLACK then left = 0 end
@@ -563,20 +653,51 @@ local function ReadNameplate(unit, lookalike)
   return info
 end
 
--- Beast Cleave and Wild Thrash hit within 10 yards of the pet, so a mob elsewhere in the
--- fight is not a cleave target. No distance is readable, but "is this unit in range of my
--- pet's short-range attack" is. Claw, Bite and Smack reach 5 yards, so a mob at the edge of
--- the cleave can be missed; the longest pet attack up to 10 yards is preferred.
-local CLEAVE_RADIUS = 10
-local PET_COUNT_HOLD = 3 -- seconds to keep the last count while the pet runs to a new target
--- Seconds a mob stays counted after the pet last had it in reach. The attack reaches 5 yards
--- and the cleave 10, and a dungeon pack shuffles around the tank: with 3s the count dipped to
--- 1 mid-pull and the single-target list took over (no Wild Thrash after Bestial Wrath).
-local NEAR_PET_MEMORY = 8
+-- The list switches to its AoE rules at three enemies. The ones that matter are those
+-- standing together where the fight is. No distance is readable, but "is this unit in
+-- range of a melee strike" is.
+-- A spec whose pet does the fighting (rules.pet) measures from the pet instead: "is this unit
+-- in range of my pet's short-range attack". Claw, Bite and Smack reach 5 yards, so a mob at
+-- the edge of a 10 yard cleave can be missed; the longest pet attack up to rules.pet.radius
+-- is preferred, and rules.pet.memory keeps a mob counted for longer after it was last in reach.
+local PET_COUNT_HOLD = 3 -- seconds to keep the last count while running to a new target
+local NEAR_PET_MEMORY = 3 -- seconds a mob stays counted after it was last in melee range
 local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
 local petCount, petCountAt, petCountMode
-local nearPetAt = {}       -- [nameplate unit] = when the pet last had it in reach
-local petCheckWorks = false -- the pet range check has given a usable answer this session
+local nearPetAt = {}       -- [nameplate unit] = when it was last in melee range
+local petCheckWorks = false -- the range check has given a usable answer this session
+
+-- A button that has turned into another spell (none for this spec) stops answering the range question under its own
+-- id, so ask each melee strike and whatever it has turned into, and take the first answer.
+local RANGE_EXTRA = {  } -- none
+local function InMelee(unit)
+  local first = rules and rules.rangeSpell
+  if not (first and C_Spell.IsSpellInRange) then return nil end
+  local sawFalse = false
+  local function ask(id)
+    if not id then return nil end
+    local r = plain(C_Spell.IsSpellInRange(id, unit))
+    if r == true or r == 1 then return true end
+    if r ~= nil then sawFalse = true end
+    return nil
+  end
+  local function askBoth(id)
+    if ask(id) then return true end
+    local over
+    if C_Spell.GetOverrideSpell then
+      local ok, o = pcall(C_Spell.GetOverrideSpell, id)
+      if ok then over = plain(o) end
+    end
+    if over and over ~= id and ask(over) then return true end
+    return nil
+  end
+  if askBoth(first) then return true end
+  for _, id in ipairs(RANGE_EXTRA) do
+    if askBoth(id) then return true end
+  end
+  if sawFalse then return false end
+  return nil
+end
 
 local function ScanPetAttacks()
   petAttacks = {}
@@ -589,7 +710,7 @@ local function ScanPetAttacks()
     local id = item and not plain(item.isPassive) and plain(item.spellID)
     local info = id and C_Spell.GetSpellInfo(id)
     local range = info and plain(info.maxRange)
-    if range and range > 0 and range <= CLEAVE_RADIUS then
+    if range and range > 0 and range <= rules.pet.radius then
       local name = SpellName(id) or tostring(id)
       petAttacks[#petAttacks + 1] = { name = name .. " (pet spellbook)", range = range,
         check = function(unit) return plain(book.IsSpellBookItemInRange(index, bank, unit)) end }
@@ -606,15 +727,19 @@ local function ScanPetAttacks()
   end)
 end
 
--- The pet attack to measure with, or nil. One is trusted only while it says the current
--- target is in range: that proves the check works at all, and that the pet has arrived.
+-- The range check to count with, or nil. It is trusted only while it says the current
+-- target is in range: that proves the check works at all, and that I am in the pack.
 local function PetRangeCheck()
-  if not plain(UnitExists("pet")) or plain(UnitIsDead("pet")) then return nil end
   if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
-  if not petAttacks then ScanPetAttacks() end
-  for _, attack in ipairs(petAttacks) do
-    if attack.check("target") == true then return attack end
+  if rules and rules.pet then
+    if not plain(UnitExists("pet")) or plain(UnitIsDead("pet")) then return nil end
+    if not petAttacks then ScanPetAttacks() end
+    for _, attack in ipairs(petAttacks) do
+      if attack.check("target") == true then return attack end
+    end
+    return nil
   end
+  if InMelee("target") == true then return { name = "a melee strike's range", check = InMelee } end
   return nil
 end
 
@@ -646,7 +771,7 @@ local function AutoCountEnemies(visit)
           if info.nearPet then
             nearPetAt[unit] = GetTime()
           elseif info.nearPet == false then
-            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < NEAR_PET_MEMORY
+            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < (rules.pet and rules.pet.memory or NEAR_PET_MEMORY)
             if not info.recently then info.counted = false end
           end
         end
@@ -661,9 +786,9 @@ local function AutoCountEnemies(visit)
   local now = GetTime()
   if attack and ok then
     petCount, petCountAt = n, now
-    mode = "near the pet, by " .. attack.name
-  elseif petCount and now - petCountAt < PET_COUNT_HOLD and plain(UnitExists("pet")) then
-    n, mode = petCount, "near the pet, held while it changes target"
+    mode = (rules.pet and "near the pet, by " or "in melee, by ") .. attack.name
+  elseif petCount and now - petCountAt < PET_COUNT_HOLD and (not rules.pet or plain(UnitExists("pet"))) then
+    n, mode = petCount, rules.pet and "near the pet, held while it changes target" or "in melee, held while changing target"
   end
   petCountMode = mode
   return n
@@ -674,12 +799,196 @@ local function CountEnemies()
   return AutoCountEnemies()
 end
 
--- What is left of Beast Cleave when the next press lands. Judging it there instead of now
--- keeps the suggestion steady through a GCD, rather than switching as the buff drops.
-local function CleaveLeftAtNextPress()
-  local buff, start = rules.buffs.beast_cleave, buffStart.beast_cleave
-  if not buff or not start then return 0 end
-  return math.max(0, buff.duration - (GetTime() - start) - (GCDLeft()))
+-- ── Beast Mastery reads ──────────────────────────────────────────────────────────────
+
+local glowSeen = {}      -- [spellID] = true while a glow-show event stands for it
+local glowEvents = 0     -- glow events seen this session (0 = the events may not reach addons)
+local powerMaxSnap -- focus cap, read out of combat
+local RUNIC_POWER = 2 -- focus
+
+-- true / false, or nil when the client will not say.
+local function Overlayed(id)
+  local api = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed or IsSpellOverlayed
+  if not api then return nil end
+  local ok, r = pcall(api, id)
+  if not ok then return nil end
+  r = plain(r)
+  if r == nil then return nil end
+  return r == true
+end
+
+-- Has the button turned into the proc's spell? true / false, or nil when the client will not say.
+local function OverrideIs(o)
+  if not o or not (C_Spell and C_Spell.GetOverrideSpell) then return nil end
+  local any
+  for _, base in ipairs(o.bases) do
+    local ok, id = pcall(C_Spell.GetOverrideSpell, base)
+    id = ok and plain(id) or nil
+    if type(id) == "number" then
+      if id == o.to then return true end
+      any = true
+    end
+  end
+  if any then return false end
+  return nil
+end
+
+-- A hidden stack count kept from my own casts, as a range.
+local function CounterRange(name)
+  local counter, s = rules.counters and rules.counters[name], counters[name]
+  if not counter or not s then return 0, 0 end
+  if s.at and GetTime() - s.at > counter.duration then s.lo, s.hi = 0, 0 end
+  return s.lo, s.hi
+end
+
+-- Stacks a proc could have, as a range: up -> 1..max, not up -> 0. Asked in order: has the
+-- button turned into the proc's spell, is it glowing, and last the timer from my own casts.
+local function GlowStacks(name)
+  local glow = rules.glows and rules.glows[name]
+  if not glow then return 0, 0 end
+  local over = OverrideIs(glow.override)
+  if over == true then return 1, glow.max end
+  local answered = over == false
+  for _, id in ipairs(glow.spells) do
+    local r = Overlayed(id)
+    if r == true then return 1, glow.max end
+    if r == false then answered = true end
+  end
+  if answered then return 0, 0 end
+  -- The direct question went unanswered: fall back to the show/hide events, if any arrive.
+  if glowEvents > 0 and #glow.spells > 0 then
+    for _, id in ipairs(glow.spells) do
+      if glowSeen[id] then return 1, glow.max end
+    end
+    return 0, 0
+  end
+  local buff = glow.buff and rules.buffs[glow.buff]
+  if buff then
+    local start = buffStart[glow.buff]
+    if start and GetTime() - start < buff.duration then return 1, glow.max end
+    return 0, 0
+  end
+  return 0, glow.max
+end
+
+-- Runes ready for the next press. Exact when the client gives each rune's cooldown;
+-- only Death Knights have them.
+local function RuneCount()
+  if not rules.runeSpell then return 0, 0, true end
+  local wait, now = (GCDLeft()), GetTime()
+  if GetRuneCooldown then
+    local n, readable = 0, true
+    for i = 1, 6 do
+      local ok, start, duration, ready = pcall(GetRuneCooldown, i)
+      start, duration, ready = plain(start), plain(duration), plain(ready)
+      if not ok or ready == nil then readable = false break end
+      if ready == true or (start and duration and start + duration <= now + wait) then n = n + 1 end
+    end
+    if readable then return n, n, true end
+  end
+  local usable, short = C_Spell.IsSpellUsable(rules.runeSpell)
+  usable, short = plain(usable), plain(short)
+  if usable == true then return rules.runeCost, 6, false end
+  if usable == false and short == true then return 0, rules.runeCost - 1, false end
+  return 0, 6, false
+end
+
+local function PowerMax() return powerMaxSnap or 100 end
+
+-- Focus now. Exact when the client gives it. Otherwise it is bracketed by which of the
+-- spells in rules.powerAnchors are affordable: one that is says "at least its cost", one
+-- that is not for lack of focus says "less than its cost".
+local anchorCost = {} -- [spellID] = cost read out of combat
+local function PowerRange()
+  local p = plain(UnitPower("player", RUNIC_POWER))
+  if type(p) == "number" then return p, p, true end
+  local lo, hi = 0, PowerMax()
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    if (not anchor.talent or HasTalent(anchor.talent)) and not (anchor.freeGlow and select(2, GlowStacks(anchor.freeGlow)) > 0) then
+      local cost = anchorCost[anchor.spell] or anchor.cost
+      local usable, short = C_Spell.IsSpellUsable(anchor.spell)
+      usable, short = plain(usable), plain(short)
+      if usable == true and not anchor.onlyBelow then lo = math.max(lo, cost)
+      elseif usable == false and short == true then hi = math.min(hi, cost - 1) end
+    end
+  end
+  if lo > hi then lo = hi end -- "not enough for it" outranks "enough for that"
+  return lo, hi, false
+end
+
+local function SnapshotPower()
+  if not rules or InCombatLockdown() then return end
+  local max = plain(UnitPowerMax("player", RUNIC_POWER))
+  if type(max) == "number" and max > 0 then powerMaxSnap = max end
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    local costs = C_Spell.GetSpellPowerCost and C_Spell.GetSpellPowerCost(anchor.spell)
+    for _, cost in ipairs(costs or {}) do
+      local kind, amount = plain(cost.type), plain(cost.cost)
+      if kind == RUNIC_POWER and type(amount) == "number" and amount > 0 then anchorCost[anchor.spell] = amount end
+    end
+  end
+end
+
+local LeftAtNextPress
+-- One line of what the addon believes, kept with each icon change for /hbr why.
+local function StateLine()
+  if not rules then return "" end
+  local function range(lo, hi, exact) return lo == hi and tostring(lo) or (lo .. "-" .. hi) end
+  local parts = {}
+  for _, name in ipairs(SortedKeys(rules.glows or {})) do
+    local lo, hi = GlowStacks(name)
+    if hi > 0 then parts[#parts + 1] = name .. " " .. range(lo, hi) end
+  end
+  for _, name in ipairs(SortedKeys(rules.counters or {})) do
+    parts[#parts + 1] = name .. " " .. range(CounterRange(name))
+  end
+  local nlo, nhi = RuneCount()
+  local plo, phi = PowerRange()
+  if rules.runeSpell then parts[#parts + 1] = "runes " .. range(nlo, nhi) end
+  parts[#parts + 1] = "focus " .. range(plo, phi)
+  if rules.atNextPress then parts[#parts + 1] = ("%s left at next press %.1f"):format(rules.atNextPress.label, LeftAtNextPress()) end
+  return table.concat(parts, ", ")
+end
+
+-- What the client lets this addon read, for /hbr why. The first dummy test is to find out.
+local function ProbeReport()
+  local out = {}
+  if not rules then return out end
+  out[#out + 1] = "Beast Mastery reads (what the game lets the addon see right now):"
+  for _, name in ipairs(SortedKeys(rules.glows or {})) do
+    local glow = rules.glows[name]
+    local parts = {}
+    if glow.override then
+      for _, base in ipairs(glow.override.bases) do
+        local ok, id = pcall(C_Spell.GetOverrideSpell, base)
+        id = ok and plain(id) or nil
+        parts[#parts + 1] = ("%s button is now %s"):format(SpellName(base) or base, id and (SpellName(id) or id) or "hidden")
+      end
+    end
+    for _, id in ipairs(glow.spells) do
+      parts[#parts + 1] = ("%s glowing=%s (event says %s)"):format(SpellName(id) or id, tostring(Overlayed(id)), tostring(glowSeen[id] or false))
+    end
+    local lo, hi = GlowStacks(name)
+    out[#out + 1] = ("  %s: %s -> stacks %d to %d"):format(name, table.concat(parts, ", "), lo, hi)
+  end
+  out[#out + 1] = "  glow events seen this session: " .. glowEvents
+  for _, name in ipairs(SortedKeys(rules.counters or {})) do
+    local lo, hi = CounterRange(name)
+    local shown = "hidden"
+    out[#out + 1] = ("  %s: %d to %d by my count; number the game shows: %s"):format(name, lo, hi, shown)
+  end
+  local nlo, nhi, nexact = RuneCount()
+  if rules.runeSpell then out[#out + 1] = ("  runes at next press: %d to %d (%s)"):format(nlo, nhi, nexact and "exact, from the game" or "hidden") end
+  local plo, phi, pexact = PowerRange()
+  out[#out + 1] = ("  focus: %d to %d (%s); cap %s"):format(plo, phi,
+    pexact and "exact, from the game" or "hidden, judged from which spells are affordable",
+    tostring(powerMaxSnap or "unread"))
+  for _, anchor in ipairs(rules.powerAnchors or {}) do
+    local usable, short = C_Spell.IsSpellUsable(anchor.spell)
+    out[#out + 1] = ("    %s: cost %s, usable=%s short=%s"):format(SpellName(anchor.spell) or anchor.spell,
+      tostring(anchorCost[anchor.spell] or (anchor.cost .. " (assumed)")), tostring(plain(usable)), tostring(plain(short)))
+  end
+  return out
 end
 
 -- How much focus there is stays hidden; that a spell is unusable for lack of it does not.
@@ -707,15 +1016,44 @@ local function ShortOfPower(id)
   return heldShort[id] == true
 end
 
--- cleaveEnding: treat Beast Cleave as already gone (see Evaluate).
-local function BuildEnv(blizzardToken, cleaveEnding)
+-- A token with several spell IDs (Execute and its Massacre version): the ones the player
+-- has. The client calls a spell that is not known "usable", so the others must be left out.
+local function LiveIds(token)
+  local ids = rules.spells[token] or {}
+  if #ids < 2 then return ids end
+  local live = {}
+  for _, id in ipairs(ids) do
+    if (IsPlayerSpell and IsPlayerSpell(id)) or (IsSpellKnown and IsSpellKnown(id)) then live[#live + 1] = id end
+  end
+  if #live == 0 then return ids end
+  return live
+end
+
+-- rules.atNextPress names a buff the list keeps up with one spell (Beast Cleave with Wild
+-- Thrash). What matters for it is what is left when the next press lands, not now.
+function LeftAtNextPress()
+  local cfg = rules and rules.atNextPress
+  local buff, start = cfg and rules.buffs[cfg.buff], cfg and buffStart[cfg.buff]
+  if not buff or not start then return 0 end
+  return math.max(0, buff.duration - (GetTime() - start) - (GCDLeft()))
+end
+
+-- ending: evaluate as if the atNextPress buff had already run out.
+local function BuildEnv(blizzardToken, ending)
   local now = GetTime()
   local enemies = CountEnemies()
   local env = { blizzard = blizzardToken }
 
   function env.talent(spellID) return HasTalent(spellID) end
   function env.enemies() return enemies end
-  -- Haste gained in combat (Bloodlust, procs) only shortens the GCD and is not readable.
+  -- The sim's "this pull has a boss": a boss frame is up. Unreadable means either.
+  function env.boss()
+    local b = plain(UnitExists("boss1"))
+    if b == nil then return 0, 1 end
+    if b == true or b == 1 then return 1, 1 end
+    return 0, 0
+  end
+  -- Haste gained in combat (Heroism, procs) only shortens the GCD and is not readable.
   function env.gcdNow() return gcdLength and now - gcdLengthAt < 5 and gcdLength or nil end
   function env.gcd()
     local length = env.gcdNow()
@@ -723,6 +1061,46 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     return math.max(0.75, gcdMax * 0.7), gcdMax
   end
   function env.prevGcd(n) return prevGcd[n] end
+  function env.glow(name) return GlowStacks(name) end
+  function env.runes() local lo, hi = RuneCount(); return lo, hi end
+  -- Usable apart from its cooldown: true, false (and not for lack of focus), or nil.
+  function env.usableNow(token)
+    local id = LiveIds(token)[1]
+    if not id then return nil end
+    local usable, short = C_Spell.IsSpellUsable(id)
+    usable, short = plain(usable), plain(short)
+    if usable == true then return true end
+    if usable == false and short ~= true then return false end
+    return nil
+  end
+  -- "Usable with no proc lit" as a fact about the target that stays true once seen (Execute
+  -- below 20/35% health): while the proc is lit, or rage is short, the last answer for this
+  -- target stands. Cleared when the target changes and when combat ends.
+  function env.latchedUsable(token, glowName)
+    local l = usableLatch[token] or {}
+    usableLatch[token] = l
+    local _, hi = GlowStacks(glowName)
+    local glowing = hi > 0
+    local u = nil
+    if not glowing then u = env.usableNow(token) end
+    if u == true then
+      l.since = l.since or GetTime()
+      if GetTime() - l.since >= 0.5 then l.on = true end
+    else
+      l.since = nil
+    end
+    if l.on then return true end
+    return u
+  end
+  function env.power() local lo, hi = PowerRange(); return lo, hi end
+  function env.powerMax() return PowerMax() end
+  function env.counter(name) return CounterRange(name) end
+  function env.buffStacks(name)
+    local lo, hi = env.buffRemains(name)
+    if lo > 0 then local n = buffStacks[name] or 1; return n, n end
+    if hi > 0 then return 0, rules.buffs[name].maxStacks or 1 end
+    return 0, 0
+  end
 
   function env.castTime(token)
     local id = token and rules.spells[token] and rules.spells[token][1]
@@ -733,6 +1111,10 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   end
 
   function env.cooldown(token)
+    -- While a button is another spell (Blade Dance as Death Sweep), its cooldown is that
+    -- spell's: the client may answer for the plain one as if it were ready.
+    local turned = rules.hiddenBy and rules.hiddenBy[token]
+    if turned and rules.spells[turned] and GlowStacks(turned) > 0 then token = turned end
     local ids = rules.spells[token]
     if not ids then return nil end
     local depleted, recharging, maxCharges = ReadCooldown(ids[1])
@@ -740,6 +1122,15 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     local model = rules.cooldownModel[token]
     local exact = ExactCooldown(token, ids[1])
     if exact.ready then depleted = false end
+    if model and model.own then
+      -- The button is another spell for part of this cooldown, so what the client says
+      -- about it may be about that spell: go by my own cast.
+      local since = lastCast[token] and (now - lastCast[token])
+      if since and since < model.base then
+        depleted, recharging = true, true
+        exact = { remains = model.base - since }
+      end
+    end
     return {
       depleted = depleted,
       recharging = recharging,
@@ -751,6 +1142,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
       maxCharges = maxCharges or snap.maxCharges or 1,
       duration = snap.duration,
       sinceCast = lastCast[token] and (now - lastCast[token]) or nil,
+      minLength = model and model.min,
       model = model and model.model,
     }
   end
@@ -760,7 +1152,7 @@ local function BuildEnv(blizzardToken, cleaveEnding)
     if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
     local start = buffStart[name]
     local left = start and (buff.duration - (now - start)) or 0
-    if name == "beast_cleave" then left = cleaveEnding and 0 or CleaveLeftAtNextPress() end
+    if rules.atNextPress and name == rules.atNextPress.buff then left = ending and 0 or LeftAtNextPress() end
     if left > 0 then return left, left end
     -- Expired by my own clock; another source may have re-applied it without a cast.
     if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
@@ -768,6 +1160,8 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   end
 
   local function learned(token)
+    local passive = rules.passiveWith and rules.passiveWith[token]
+    if passive and HasTalent(passive) then return false end
     local talent = rules.learned[token]
     return not talent or HasTalent(talent)
   end
@@ -775,7 +1169,8 @@ local function BuildEnv(blizzardToken, cleaveEnding)
   -- Off cooldown for the next press, but there is not enough focus for it right now.
   function env.shortOfPower(token)
     if not learned(token) then return false end
-    for _, id in ipairs(rules.spells[token] or {}) do
+    if rules.noWait and rules.noWait[token] then return false end -- its resource does not regenerate
+    for _, id in ipairs(LiveIds(token)) do
       if ShortOfPower(id) and (not ReadCooldown(id) or ExactCooldown(token, id).ready) then return true end
     end
     return false
@@ -783,8 +1178,23 @@ local function BuildEnv(blizzardToken, cleaveEnding)
 
   function env.castable(token)
     if not learned(token) then return false end
-    for _, id in ipairs(rules.spells[token] or {}) do
-      if plain(C_Spell.IsSpellUsable(id)) and not ShortOfPower(id) then
+    -- A spell that only exists while a proc or a buff of mine is up (a button that has
+    -- turned into it), and the plain spell that button is not while it has.
+    local need = rules.needs and rules.needs[token]
+    if need then
+      if need.glow and select(2, GlowStacks(need.glow)) == 0 then return false end
+      if need.buff and select(2, env.buffRemains(need.buff)) <= 0 then return false end
+    end
+    local hidden = rules.hiddenBy and rules.hiddenBy[token]
+    if hidden and GlowStacks(hidden) > 0 then return false end
+    local alt = rules.altSpell and rules.altSpell[token]
+    if alt and GlowStacks(alt.glow) > 0 then return true end -- the button is the proc's spell now
+    for _, id in ipairs(LiveIds(token)) do
+      -- A spell the game calls unusable for a moment that is over by the next press
+      -- (Felblade while Vengeful Retreat's leap is still in the air).
+      local during = rules.usableDuring and rules.usableDuring[token]
+      local soon = during and select(2, env.buffRemains(during)) > 0
+      if (soon or plain(C_Spell.IsSpellUsable(id))) and not ShortOfPower(id) then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
         if not depleted or ExactCooldown(token, id).ready then return true end
@@ -829,13 +1239,15 @@ local function Evaluate(wantTrace)
   if not result then
     result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
   end
-  -- In the last quarter GCD of Beast Cleave the list presses nothing and waits for Wild
-  -- Thrash. Show what it is waiting for; pressing it that little early sims about the same.
-  if not (result and result.source == "sim") and rules.buffs.beast_cleave then
-    local left = CleaveLeftAtNextPress()
+  -- In the last quarter GCD of the atNextPress buff the list presses nothing and waits for
+  -- the spell that renews it. Show what it is waiting for; pressing that little early sims
+  -- about the same.
+  local held = rules.atNextPress
+  if held and not (result and result.source == "sim") then
+    local left = LeftAtNextPress()
     if left > 0 and left <= gcdMax * 0.25 then
       local ahead, aheadTrace = Engine.Recommend(rules, BuildEnv(blizzardToken, true), { trace = wantTrace })
-      if ahead and ahead.source == "sim" and ahead.spell == "wild_thrash" then result, trace = ahead, aheadTrace end
+      if ahead and ahead.source == "sim" and ahead.spell == held.spell then result, trace = ahead, aheadTrace end
     end
   end
   if not result then return nil, nil, nil, blizzardID, trace end
@@ -958,7 +1370,7 @@ local function EnemyLabel()
     return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
   end
   local n = CountEnemies()
-  local nearPet = petCountMode and petCountMode:find("^near") and " near pet" or ""
+  local nearPet = petCountMode and (petCountMode:find("^near") and " near pet" or petCountMode:find("^in melee") and " in melee") or ""
   return "auto: " .. n .. (countReadable and "" or "?") .. nearPet
 end
 
@@ -1014,8 +1426,7 @@ local function Refresh()
     if ok then
       spellID, source, line, blizzardID = a, b, c, d
     else
-      -- Blizzard's pick alone is a much weaker rotation (it only refreshes Beast Cleave on
-      -- 4+ targets, for one), so never stay in this state: retry shortly, and make it visible.
+      -- Never stay in this state: retry shortly, and make it visible.
       failed = true
       lastError = tostring(a)
       retryAt = GetTime() + 2
@@ -1059,7 +1470,7 @@ local function Refresh()
     end
     table.sort(short)
     table.insert(shownLog, 1, { label = label, source = source, targets = frame.current.targets, since = GetTime(),
-      target = target, gcdLeft = (GCDLeft()), cleaveLeft = CleaveLeftAtNextPress(),
+      target = target, gcdLeft = (GCDLeft()), state = StateLine(),
       ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt,
       short = #short > 0 and "; not enough focus for " .. table.concat(short, ", ") or "" })
     shownLog[61] = nil
@@ -1076,7 +1487,7 @@ end
 local function ShowTooltip(self)
   local cur = self.current
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:AddLine("HotsBB Rotation")
+  GameTooltip:AddLine("HotsBB Rotation - Beast Mastery")
   if cur and cur.spellID then
     GameTooltip:AddLine(SpellName(cur.spellID) or "?", 1, 1, 1)
     GameTooltip:AddLine(SOURCE_TEXT[cur.source] or "", 0.8, 0.8, 0.8, true)
@@ -1197,7 +1608,7 @@ local function BuildWhy()
   local out = {}
   local function Add(text) out[#out + 1] = text end
   Add("addon version: " .. BUILD)
-  if not rules then Add("No rules for this spec (Beast Mastery only for now).") return out end
+  if not rules then Add("No rules for this spec (this addon is Beast Mastery Hunter only).") return out end
   Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
   if lastError then Add("last evaluation error: " .. lastError) end
   local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
@@ -1206,20 +1617,27 @@ local function BuildWhy()
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
   local plates = {}
   local auto = AutoCountEnemies(function(unit, p)
-    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s nearPet=%s"):format(
+    plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s inMelee=%s"):format(
       unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
       tostring(p.dead), tostring(p.reaction), tostring(p.lookalike),
-      p.recently and "a moment ago" or tostring(p.nearPet))
+      p.recently and "a moment ago" or tostring(p.nearPet)):gsub("inMelee=", rules.pet and "nearPet=" or "inMelee=")
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
   local gcdLeft, exact = GCDLeft()
-  Add(("GCD left: %.2fs (%s); Beast Cleave left at next press: %.2fs"):format(gcdLeft, exact and "from the game" or "estimated", CleaveLeftAtNextPress()))
+  Add(("GCD left: %.2fs (%s)"):format(gcdLeft, exact and "from the game" or "estimated")
+    .. (rules.atNextPress and ("; %s left at next press: %.2fs"):format(rules.atNextPress.label, LeftAtNextPress()) or ""))
   Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
-  Add("counting: " .. tostring(petCountMode) .. "; pet range check has worked this session: " .. (petCheckWorks and "yes" or "no"))
-  for _, a in ipairs(petAttacks or {}) do
-    Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
+  if rules.pet then
+    Add("counting: " .. tostring(petCountMode) .. "; pet range check has worked this session: " .. (petCheckWorks and "yes" or "no"))
+    for _, a in ipairs(petAttacks or {}) do
+      Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
+    end
+    if not petAttacks or #petAttacks == 0 then Add("  no short-range pet attack found to measure with") end
+  else
+    Add("counting: " .. tostring(petCountMode) .. "; melee range check has worked this session: " .. (petCheckWorks and "yes" or "no")
+      .. "; target in melee right now: " .. tostring(select(2, pcall(InMelee, "target"))))
   end
-  if not petAttacks or #petAttacks == 0 then Add("  no short-range pet attack found to measure with") end
+  for _, text in ipairs(ProbeReport()) do Add(text) end
   Add("")
   Add("Recent presses, newest first (what the icon showed just before each):")
   if #history == 0 then Add("  none") end
@@ -1235,8 +1653,8 @@ local function BuildWhy()
   Add("")
   Add("Icon changes, newest first:")
   for _, c in ipairs(shownLog) do
-    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, Beast Cleave left at next press %.1f, %s; cooldowns last reported %.1fs before%s"):format(GetTime() - c.since,
-      c.label or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.cleaveLeft,
+    Add(("  %.1fs ago  %s (%s), %s, %s; GCD left %.2f, %s; %s; cooldowns last reported %.1fs before%s"):format(GetTime() - c.since,
+      c.label or "nothing", c.source or "-", c.targets or "-", c.target, c.gcdLeft, c.state or "-",
       c.ready and "ready" or "predicted, not ready yet", c.flagsAge, c.short))
   end
   Add("")
@@ -1273,12 +1691,19 @@ local function BuildWhy()
       lastCast[token] and ("%.1fs ago"):format(now - lastCast[token]) or "never"))
   end
   Add("")
+  Add("Casts of mine that matched no rotation spell, newest first:")
+  if #unknownCasts == 0 then Add("  none") end
+  for _, u in ipairs(unknownCasts) do
+    Add(("  %.1fs ago  %s (%s)%s"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game", (u.count or 1) > 1 and (", " .. u.count .. " times") or ""))
+  end
+  Add("")
   Add("Buffs:")
   for _, name in ipairs(SortedKeys(rules.buffs)) do
     local buff = rules.buffs[name]
     local talented = not buff.talent or HasTalent(buff.talent)
     local left = buffStart[name] and (buff.duration - (now - buffStart[name])) or 0
-    Add(("  %s: %s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer"))
+    local stacks = left > 0 and buff.maxStacks and (", %d stacks by my count"):format(buffStacks[name] or 1) or ""
+    Add(("  %s: %s%s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer", stacks))
   end
   return out
 end
@@ -1304,7 +1729,7 @@ local function CreateWhyFrame()
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 12, -12)
-  title:SetText("HotsBB Rotation: why this spell")
+  title:SetText("HotsBB Beast Mastery: why this spell")
   local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   hint:SetPoint("BOTTOMLEFT", 12, 10)
   hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. /hbr why again refreshes.")
@@ -1406,6 +1831,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("PLAYER_TALENT_UPDATE")
     events:RegisterEvent("SPELLS_CHANGED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:RegisterEvent("PLAYER_TARGET_CHANGED")
     events:RegisterEvent("UNIT_SPELL_HASTE")
     events:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
     events:RegisterEvent("ACTIONBAR_PAGE_CHANGED")
@@ -1414,9 +1840,19 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
+    events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+    events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
     SLASH_HOTSBBROTATION1 = "/hbr"
     SLASH_HOTSBBROTATION2 = "/hotsbbrotation"
     SlashCmdList.HOTSBBROTATION = Slash
+  elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
+    local id = plain(arg1)
+    if id then
+      glowEvents = glowEvents + 1
+      glowSeen[id] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil
+      glowNow[id] = glowSeen[id]
+      glowLastOn[id] = GetTime()
+    end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
   elseif event == "SPELL_UPDATE_COOLDOWN" then
@@ -1436,10 +1872,19 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     if not frame then CreateIcon() end
     wipe(keybindCache)
     LoadSpec()
+    SnapshotPower()
     Refresh()
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    wipe(usableLatch)
   elseif event == "PLAYER_REGEN_ENABLED" then
     wipe(prevGcd)
+    wipe(usableLatch)
+    -- Timers for my debuffs on a target: the fight is over, so the next target has none.
+    for name, buff in pairs(rules and rules.buffs or {}) do
+      if buff.onTarget then buffStart[name], buffStacks[name] = nil, nil end
+    end
     SnapshotSpells()
+    SnapshotPower()
   elseif event == "UNIT_SPELL_HASTE" then
     if arg1 == "player" then SnapshotSpells() end
   else -- talents or spellbook changed
@@ -1447,6 +1892,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     RefreshTalents()
     BuildSpellMaps()
     SnapshotSpells()
+    SnapshotPower()
   end
 end)
 
@@ -1457,5 +1903,5 @@ HBR._internal = {
   LoadSpec = LoadSpec,
   Refresh = Refresh,
   Slash = Slash,
-  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, snapshot = snapshot, db = db } end,
+  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, counters = counters, snapshot = snapshot, db = db } end,
 }

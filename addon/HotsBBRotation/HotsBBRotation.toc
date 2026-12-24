@@ -1,5 +1,5 @@
 ## Interface: 120100, 120105, 120107
-## Title: HotsBB Rotation
+## Title: HotsBB Rotation - Beast Mastery
 ## Notes: Next-cast icon for Beast Mastery Hunter. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbr
 ## Author: HotsBB
 ## Version: 0.1.0

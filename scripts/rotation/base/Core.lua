@@ -1,3 +1,5 @@
+-- BUILT FILE. Do not edit it here: change scripts/rotation/base/Core.lua (shared by every addon built
+-- from that base) and run  node scripts/rotation/build.js
 -- HotsBB Rotation - @SHORT@ — next-cast icon for @LABEL@, driven by
 -- SimulationCraft's priority list (Rules.lua, generated) and settled by Blizzard's Assisted
 -- Combat where the client hides the state the list asks about. Engine.lua holds the rule
@@ -404,7 +406,8 @@ local function CountChargeSpent(token)
     local other = cut.cast == token and chargeCount[cut.spell]
     if other and other.start and (not cut.talent or HasTalent(cut.talent))
       and (not cut.glow or GlowAtCast(cut.glow)) then
-      other.start = other.start - cut.seconds
+      -- A cut marked hasted shrinks with haste like the recharge itself (GCD / 1.5 is the haste factor).
+      other.start = other.start - cut.seconds * (cut.hasted and (gcdLength or gcdMax) / 1.5 or 1)
     end
   end
 end
@@ -652,11 +655,14 @@ end
 
 -- The list switches to its AoE rules at three enemies. The ones that matter are those
 -- standing together where the fight is. No distance is readable, but "is this unit in
--- range of @RANGENAME@" is. (The variable names below say "pet": this file started as a copy
--- of the Beast Mastery addon, where the pet does the measuring.)
+-- range of @RANGENAME@" is.
+-- A spec whose pet does the fighting (rules.pet) measures from the pet instead: "is this unit
+-- in range of my pet's short-range attack". Claw, Bite and Smack reach 5 yards, so a mob at
+-- the edge of a 10 yard cleave can be missed; the longest pet attack up to rules.pet.radius
+-- is preferred, and rules.pet.memory keeps a mob counted for longer after it was last in reach.
 local PET_COUNT_HOLD = 3 -- seconds to keep the last count while running to a new target
 local NEAR_PET_MEMORY = 3 -- seconds a mob stays counted after it was last in melee range
-local petAttacks         -- unused here; kept so the shared event code below still works
+local petAttacks         -- { { name, range, check = function(unit) } }, longest first; nil = rescan
 local petCount, petCountAt, petCountMode
 local nearPetAt = {}       -- [nameplate unit] = when it was last in melee range
 local petCheckWorks = false -- the range check has given a usable answer this session
@@ -693,10 +699,46 @@ local function InMelee(unit)
   return nil
 end
 
+local function ScanPetAttacks()
+  petAttacks = {}
+  local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+  local book = C_SpellBook
+  if not (bank and book and book.HasPetSpells and book.GetSpellBookItemInfo and book.IsSpellBookItemInRange) then return end
+  local onBar = C_ActionBar and C_ActionBar.IsActionInRange or IsActionInRange
+  for index = 1, plain((book.HasPetSpells())) or 0 do
+    local item = book.GetSpellBookItemInfo(index, bank)
+    local id = item and not plain(item.isPassive) and plain(item.spellID)
+    local info = id and C_Spell.GetSpellInfo(id)
+    local range = info and plain(info.maxRange)
+    if range and range > 0 and range <= rules.pet.radius then
+      local name = SpellName(id) or tostring(id)
+      petAttacks[#petAttacks + 1] = { name = name .. " (pet spellbook)", range = range,
+        check = function(unit) return plain(book.IsSpellBookItemInRange(index, bank, unit)) end }
+      local slots = onBar and C_ActionBar and C_ActionBar.FindSpellActionButtons and C_ActionBar.FindSpellActionButtons(id)
+      for _, slot in ipairs(slots or {}) do
+        petAttacks[#petAttacks + 1] = { name = name .. " (action bar)", range = range,
+          check = function(unit) return plain(onBar(slot, unit)) end }
+      end
+    end
+  end
+  table.sort(petAttacks, function(a, b)
+    if a.range ~= b.range then return a.range > b.range end
+    return a.name < b.name
+  end)
+end
+
 -- The range check to count with, or nil. It is trusted only while it says the current
 -- target is in range: that proves the check works at all, and that I am in the pack.
 local function PetRangeCheck()
   if not plain(UnitExists("target")) or not plain(UnitCanAttack("player", "target")) then return nil end
+  if rules and rules.pet then
+    if not plain(UnitExists("pet")) or plain(UnitIsDead("pet")) then return nil end
+    if not petAttacks then ScanPetAttacks() end
+    for _, attack in ipairs(petAttacks) do
+      if attack.check("target") == true then return attack end
+    end
+    return nil
+  end
   if InMelee("target") == true then return { name = "@RANGENAME@'s range", check = InMelee } end
   return nil
 end
@@ -729,7 +771,7 @@ local function AutoCountEnemies(visit)
           if info.nearPet then
             nearPetAt[unit] = GetTime()
           elseif info.nearPet == false then
-            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < NEAR_PET_MEMORY
+            info.recently = nearPetAt[unit] ~= nil and GetTime() - nearPetAt[unit] < (rules.pet and rules.pet.memory or NEAR_PET_MEMORY)
             if not info.recently then info.counted = false end
           end
         end
@@ -744,9 +786,9 @@ local function AutoCountEnemies(visit)
   local now = GetTime()
   if attack and ok then
     petCount, petCountAt = n, now
-    mode = "in melee, by " .. attack.name
-  elseif petCount and now - petCountAt < PET_COUNT_HOLD then
-    n, mode = petCount, "in melee, held while changing target"
+    mode = (rules.pet and "near the pet, by " or "in melee, by ") .. attack.name
+  elseif petCount and now - petCountAt < PET_COUNT_HOLD and (not rules.pet or plain(UnitExists("pet"))) then
+    n, mode = petCount, rules.pet and "near the pet, held while it changes target" or "in melee, held while changing target"
   end
   petCountMode = mode
   return n
@@ -887,6 +929,7 @@ local function SnapshotPower()
   end
 end
 
+local LeftAtNextPress
 -- One line of what the addon believes, kept with each icon change for @SL@ why.
 local function StateLine()
   if not rules then return "" end
@@ -903,6 +946,7 @@ local function StateLine()
   local plo, phi = PowerRange()
   if rules.runeSpell then parts[#parts + 1] = "runes " .. range(nlo, nhi) end
   parts[#parts + 1] = "@power@ " .. range(plo, phi)
+  if rules.atNextPress then parts[#parts + 1] = ("%s left at next press %.1f"):format(rules.atNextPress.label, LeftAtNextPress()) end
   return table.concat(parts, ", ")
 end
 
@@ -985,7 +1029,17 @@ local function LiveIds(token)
   return live
 end
 
-local function BuildEnv(blizzardToken)
+-- rules.atNextPress names a buff the list keeps up with one spell (Beast Cleave with Wild
+-- Thrash). What matters for it is what is left when the next press lands, not now.
+function LeftAtNextPress()
+  local cfg = rules and rules.atNextPress
+  local buff, start = cfg and rules.buffs[cfg.buff], cfg and buffStart[cfg.buff]
+  if not buff or not start then return 0 end
+  return math.max(0, buff.duration - (GetTime() - start) - (GCDLeft()))
+end
+
+-- ending: evaluate as if the atNextPress buff had already run out.
+local function BuildEnv(blizzardToken, ending)
   local now = GetTime()
   local enemies = CountEnemies()
   local env = { blizzard = blizzardToken }
@@ -1098,6 +1152,7 @@ local function BuildEnv(blizzardToken)
     if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
     local start = buffStart[name]
     local left = start and (buff.duration - (now - start)) or 0
+    if rules.atNextPress and name == rules.atNextPress.buff then left = ending and 0 or LeftAtNextPress() end
     if left > 0 then return left, left end
     -- Expired by my own clock; another source may have re-applied it without a cast.
     if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
@@ -1183,6 +1238,17 @@ local function Evaluate(wantTrace)
   end
   if not result then
     result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+  end
+  -- In the last quarter GCD of the atNextPress buff the list presses nothing and waits for
+  -- the spell that renews it. Show what it is waiting for; pressing that little early sims
+  -- about the same.
+  local held = rules.atNextPress
+  if held and not (result and result.source == "sim") then
+    local left = LeftAtNextPress()
+    if left > 0 and left <= gcdMax * 0.25 then
+      local ahead, aheadTrace = Engine.Recommend(rules, BuildEnv(blizzardToken, true), { trace = wantTrace })
+      if ahead and ahead.source == "sim" and ahead.spell == held.spell then result, trace = ahead, aheadTrace end
+    end
   end
   if not result then return nil, nil, nil, blizzardID, trace end
   local spellID = rules.spells[result.spell][1]
@@ -1304,7 +1370,7 @@ local function EnemyLabel()
     return db.enemies .. (db.enemies == 1 and " target" or " targets") .. " (set)"
   end
   local n = CountEnemies()
-  local nearPet = petCountMode and petCountMode:find("^in melee") and " in melee" or ""
+  local nearPet = petCountMode and (petCountMode:find("^near") and " near pet" or petCountMode:find("^in melee") and " in melee") or ""
   return "auto: " .. n .. (countReadable and "" or "?") .. nearPet
 end
 
@@ -1554,14 +1620,23 @@ local function BuildWhy()
     plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s inMelee=%s"):format(
       unit, p.name or "(name hidden)", tostring(p.counted), tostring(p.hostile), tostring(p.fighting),
       tostring(p.dead), tostring(p.reaction), tostring(p.lookalike),
-      p.recently and "a moment ago" or tostring(p.nearPet))
+      p.recently and "a moment ago" or tostring(p.nearPet)):gsub("inMelee=", rules.pet and "nearPet=" or "inMelee=")
   end)
   Add("targets used: " .. EnemyLabel() .. "; automatic count: " .. auto .. (countReadable and "" or " (some nameplates unreadable)"))
   local gcdLeft, exact = GCDLeft()
-  Add(("GCD left: %.2fs (%s)"):format(gcdLeft, exact and "from the game" or "estimated"))
+  Add(("GCD left: %.2fs (%s)"):format(gcdLeft, exact and "from the game" or "estimated")
+    .. (rules.atNextPress and ("; %s left at next press: %.2fs"):format(rules.atNextPress.label, LeftAtNextPress()) or ""))
   Add("keybind shown: " .. (KeybindFor(spellID) or "none found on the action bars"))
-  Add("counting: " .. tostring(petCountMode) .. "; melee range check has worked this session: " .. (petCheckWorks and "yes" or "no")
-    .. "; target in melee right now: " .. tostring(select(2, pcall(InMelee, "target"))))
+  if rules.pet then
+    Add("counting: " .. tostring(petCountMode) .. "; pet range check has worked this session: " .. (petCheckWorks and "yes" or "no"))
+    for _, a in ipairs(petAttacks or {}) do
+      Add(("  pet attack %s: range=%s targetInRange=%s"):format(a.name, tostring(a.range), tostring(select(2, pcall(a.check, "target")))))
+    end
+    if not petAttacks or #petAttacks == 0 then Add("  no short-range pet attack found to measure with") end
+  else
+    Add("counting: " .. tostring(petCountMode) .. "; melee range check has worked this session: " .. (petCheckWorks and "yes" or "no")
+      .. "; target in melee right now: " .. tostring(select(2, pcall(InMelee, "target"))))
+  end
   for _, text in ipairs(ProbeReport()) do Add(text) end
   Add("")
   Add("Recent presses, newest first (what the icon showed just before each):")
@@ -1805,7 +1880,7 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     wipe(prevGcd)
     wipe(usableLatch)
     -- Timers for my debuffs on a target: the fight is over, so the next target has none.
-    for name, buff in pairs(rules.buffs or {}) do
+    for name, buff in pairs(rules and rules.buffs or {}) do
       if buff.onTarget then buffStart[name], buffStacks[name] = nil, nil end
     end
     SnapshotSpells()

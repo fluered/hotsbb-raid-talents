@@ -58,6 +58,16 @@ function runSuite(suite, variant, verbose) {
   return true;
 }
 
+// Beast Mastery's tests are older than this runner and bring their own stand-in for the client.
+function runBeastMastery(verbose) {
+  const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'test', 'bm.js'), path.join(ROOT, 'addon', 'HotsBBRotation')], { encoding: 'utf8' });
+  const lines = (r.stdout || '').trim().split('\n');
+  const passed = r.status === 0 && /^ALL PASS/.test(lines[lines.length - 1]);
+  if (verbose || !passed) console.log((r.stdout || '') + (r.stderr || ''));
+  console.log(`${passed ? 'ok   ' : 'FAIL '} bm.js: ${passed ? lines[lines.length - 1] : 'see above'}`);
+  return passed;
+}
+
 const args = process.argv.slice(2);
 const only = args.filter(a => !a.startsWith('--'));
 let failed = 0;
@@ -65,4 +75,5 @@ for (const suite of SUITES) {
   if (only.length && !only.includes(suite.spec)) continue;
   for (const variant of suite.variants) if (!runSuite(suite, variant, args.includes('--verbose'))) failed++;
 }
+if ((!only.length || only.includes('bm')) && !runBeastMastery(args.includes('--verbose'))) failed++;
 if (failed) { console.error(`${failed} suite(s) failed`); process.exit(1); }
