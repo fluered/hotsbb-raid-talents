@@ -31,7 +31,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-23 #11"
+local BUILD = "Prot Warrior 2026-12-23 #12"
 
 local DEFAULTS = {
   enabled = true,
@@ -1406,7 +1406,12 @@ local function UpdateSwipe()
   local swipe = frame and frame.swipe
   if not swipe then return end
   local ok, duration = pcall(function()
-    return db.showGCD and GCDRunning() ~= false and C_Spell.GetSpellCooldownDuration(GCD_SPELL) or nil
+    if not db.showGCD then return nil end
+    -- A channel (Boomstick, Eye Beam) outlasts the GCD, and a press before it ends cuts it
+    -- short: sweep until the channel is over.
+    local channel = UnitChannelDuration and UnitChannelDuration("player")
+    if channel then return channel end
+    return GCDRunning() ~= false and C_Spell.GetSpellCooldownDuration(GCD_SPELL) or nil
   end)
   if ok and duration then
     ok = pcall(swipe.SetCooldownFromDurationObject, swipe, duration, true)
@@ -1859,6 +1864,9 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
     events:RegisterEvent("SPELL_UPDATE_COOLDOWN")
     events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
+    events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
@@ -1891,6 +1899,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     OnPlayerCast(arg3)
+  elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+    UpdateSwipe()
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()
     SyncAllCharges()

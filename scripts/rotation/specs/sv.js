@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsv",
   label: "Survival Hunter",
   short: "Survival Hunter",
-  build: "2026-12-23 #2",
+  build: "2026-12-23 #3",
   icon: "Interface\\Icons\\Ability_Hunter_Camouflage",
   power: { name: "focus", Name: "Focus", type: 2 },
   rangeExtra: [],

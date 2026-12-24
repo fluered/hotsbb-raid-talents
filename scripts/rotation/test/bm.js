@@ -103,6 +103,10 @@ st[61304]={isActive=false}; assert(line():find('onCooldown=true'),'stale flag dr
 cd(); assert(sw.timer==nil,'swipe cleared')
 st[61304]={isActive=true}; cd(); assert(line():find('onCooldown=true'),'real cooldown during gcd')
 S('gcd'); assert(sw.timer==nil and HotsBBRotationDB.showGCD==false,'toggle off'); S('gcd'); assert(sw.timer=='timer','toggle on')
+UnitChannelDuration=function(u) assert(u=='player') return 'channel' end; ev2(nil,'UNIT_SPELLCAST_CHANNEL_START','player'); assert(sw.timer=='channel','a channel takes over the swipe')
+st[61304]={isActive=false}; cd(); assert(sw.timer=='channel','and holds it after the GCD ends')
+UnitChannelDuration=function() return nil end; ev2(nil,'UNIT_SPELLCAST_CHANNEL_STOP','player'); assert(sw.timer==nil,'channel over: swipe cleared')
+st[61304]={isActive=true}; cd(); assert(sw.timer=='timer','GCD swipe again'); print('ok  swipe follows a channel to its end')
 obj='bad'; cd(); assert(sw.timer==nil,'bad timer clears, no error')
 C_Spell.GetSpellCooldownDuration=nil; cd(); assert(sw.timer==nil)
 
