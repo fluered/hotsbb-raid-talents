@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsv",
   label: "Survival Hunter",
   short: "Survival Hunter",
-  build: "2026-12-23 #1",
+  build: "2026-12-23 #2",
   icon: "Interface\\Icons\\Ability_Hunter_Camouflage",
   power: { name: "focus", Name: "Focus", type: 2 },
   rangeExtra: [],
@@ -50,6 +50,9 @@ const SPEC = {
   rechargeCuts: [],
   buffs: {
     takedown: { gain: ['takedown'], duration: 8 },
+    // Takedown hands out one Moonlight Chakram throw, good for 15 seconds
+    // (buffs.moonlight_chakram in sc_hunter.cpp). The game calls the spell usable all the time.
+    moonlight_chakram: { gain: ['takedown'], lose: ['moonlight_chakram'], duration: 15, talent: 1264902 },
     // Not a real buff: a pack leader beast readied by Takedown (Stampede!) and summoned by
     // the next Kill Command.
     howl_summon: { gain: ['takedown'], lose: ['kill_command'], duration: 30, talent: 472741 },
@@ -77,6 +80,7 @@ const SPEC = {
   },
   // Spells only some builds have. The client calls them usable even when not learned.
   learned: { takedown: 1250646, boomstick: 1261193, wildfire_bomb: 259495, moonlight_chakram: 1264902 },
+  needs: { moonlight_chakram: { buff: 'moonlight_chakram' } },
   passiveWith: {},
   aliases: {},
   noWait: [],

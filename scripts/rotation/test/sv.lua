@@ -3,7 +3,6 @@ ID={kill_command=259489,raptor_strike=186270,raptor_swipe=1262293,wildfire_bomb=
 -- Pack Leader: Howl of the Pack Leader and Stampede!, no Twin Fangs. Sentinel: Twin Fangs and Moonlight Chakram.
 known={[259489]=true,[186270]=true,[259495]=true,[1250646]=true,[1261193]=true,[471876]=PL,[472741]=PL,[1272139]=not PL,[1264902]=not PL}
 reload()
-usable[ID.moonlight_chakram]=false
 local t=why(); assert(t:find('Survival Hunter reads',1,true) and t:find('tip_of_the_spear',1,true),'report')
 local function tip(lo,hi,msg) local c=I.State().counters.tip_of_the_spear or {lo=0,hi=0}; assert(c.lo==lo and c.hi==hi,msg..': Tip of the Spear '..c.lo..'-'..c.hi) end
 if PL then
@@ -30,8 +29,15 @@ else
   expect('wildfire_bomb','sim','pull, Twin Fangs: bombs are full'); down[ID.wildfire_bomb]=true
   expect('takedown','sim','Twin Fangs: Takedown at no Tip'); cast('takedown',true); tip(2,2,'Twin Fangs Takedown leaves 2')
   expect('boomstick','sim','Boomstick with Tip of the Spear'); cast('boomstick',true); tip(1,1,'Boomstick used one')
-  usable[ID.moonlight_chakram]=nil
-  expect('moonlight_chakram','sim','Moonlight Chakram when it is up'); cast('moonlight_chakram'); tip(0,0,'Chakram used one'); usable[ID.moonlight_chakram]=false
+  usable[ID.moonlight_chakram]=nil -- the game calls it usable all the time
+  expect('moonlight_chakram','sim','Moonlight Chakram after Takedown'); cast('moonlight_chakram'); tip(0,0,'Chakram used one')
   expect('kill_command','sim','no Tip, Takedown on cooldown: Kill Command'); cast('kill_command'); tip(1,1,'Kill Command gave one')
   expect('raptor_strike','sim','Raptor Strike')
+end
+if not PL then
+  cast('raptor_strike'); cast('kill_command')
+  expect('raptor_strike','sim','Moonlight Chakram already thrown: never shown again until the next Takedown')
+  now=now+100; down[ID.takedown]=false; cast('takedown',true); now=now+16
+  local id=I.Evaluate(true); assert(I.TokenFor(id)~='moonlight_chakram','Moonlight Chakram offer ran out after 15s')
+  n=n+1; print('    ok: an unused Moonlight Chakram is dropped after 15s')
 end

@@ -20,6 +20,7 @@ separate addon from the other HotsBB Rotation ones: own saved settings, own `/hb
 - Raptor Swipe: read from the Raptor Strike button turning into it.
 - Focus: hidden. The addon only knows whether the game calls a spell affordable.
 - Pack Leader beasts: one is known to be ready after Takedown with Stampede!; otherwise hidden.
+- Moonlight Chakram: offered only in the 15 seconds after Takedown, until you throw it.
 - Sentinel's Mark on enemies: hidden; Blizzard's suggestion settles those rules.
 - Enemies are counted in melee, by Raptor Strike's range.
 - Muzzle and Aspect of the Eagle are never shown.

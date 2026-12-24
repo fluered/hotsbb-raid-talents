@@ -31,7 +31,7 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-23 #1"
+local BUILD = "Survival Hunter 2026-12-23 #2"
 
 local DEFAULTS = {
   enabled = true,

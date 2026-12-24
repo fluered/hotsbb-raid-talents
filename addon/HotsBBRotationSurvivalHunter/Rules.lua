@@ -20,7 +20,7 @@ HotsBBSurvHuntRules = {
     passiveWith = {  },
     cooldownModel = { takedown = { model = "fixed", base = 90 } },
     rechargeCuts = {},
-    needs = {  },
+    needs = { moonlight_chakram = { buff = "moonlight_chakram" } },
     hiddenBy = {  },
     aliases = {  },
     noWait = {  },
@@ -33,6 +33,7 @@ HotsBBSurvHuntRules = {
     },
     buffs = {
       takedown = { gain = { "takedown" }, duration = 8 },
+      moonlight_chakram = { gain = { "takedown" }, duration = 15, lose = { "moonlight_chakram" }, talent = 1264902 },
       howl_summon = { gain = { "takedown" }, duration = 30, lose = { "kill_command" }, talent = 472741 },
     },
     glows = {
