@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbp",
   label: "Protection Warrior",
   short: "Prot Warrior",
-  build: "2026-12-23 #9",
+  build: "2026-12-23 #10",
   icon: "Interface\\Icons\\Ability_Warrior_DefensiveStance",
   power: {
     name: "rage",

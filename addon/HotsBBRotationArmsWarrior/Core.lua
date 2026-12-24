@@ -31,7 +31,7 @@ _G.HotsBBRotationArmsWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Arms Warrior 2026-12-23 #9"
+local BUILD = "Arms Warrior 2026-12-23 #10"
 
 local DEFAULTS = {
   enabled = true,
@@ -1825,7 +1825,7 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hba lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
+    Print("/hba (or /hb on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
     return
   end
   ApplyLayout()
@@ -1865,6 +1865,21 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     SLASH_HOTSBBARMSWAR1 = "/hba"
     SLASH_HOTSBBARMSWAR2 = "/hotsbbarmswar"
     SlashCmdList.HOTSBBARMSWAR = Slash
+    -- One command for every HotsBB rotation addon: /hb goes to whichever of them has rules
+    -- for the spec being played. Each addon adds itself here; the first one loaded owns the
+    -- command. (The same lines are in the Death Knight addons, which are separate copies.)
+    HotsBBRotationShared = HotsBBRotationShared or { addons = {} }
+    table.insert(HotsBBRotationShared.addons, { active = function() return rules ~= nil end, slash = Slash })
+    if not SlashCmdList.HOTSBB then
+      SLASH_HOTSBB1 = "/hb"
+      SLASH_HOTSBB2 = "/hotsbb"
+      SlashCmdList.HOTSBB = function(msg)
+        for _, addon in ipairs(HotsBBRotationShared.addons) do
+          if addon.active() then return addon.slash(msg) end
+        end
+        print("|cff7ec8ffHotsBB:|r none of the rotation addons has rules for this spec.")
+      end
+    end
   elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
     local id = plain(arg1)
     if id then
