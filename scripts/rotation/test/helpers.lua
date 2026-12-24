@@ -6,7 +6,7 @@ I=@DIR@._internal; S=SlashCmdList.@PFXU@
 assert(SlashCmdList.HOTSBBBLOOD==nil and SlashCmdList.HOTSBBFROST==nil and HotsBBBloodRules==nil and HotsBBRotationRules==nil,'must not touch the other addons')
 n=0
 -- the shared command reaches this addon, and says so when no addon has rules for the spec
-SlashCmdList.HOTSBB('why'); assert(@PFX@WhyFrame.box.text:find('addon version',1,true),'/hb why')
+SlashCmdList.HOTSBB('why'); assert(@PFX@WhyFrame.box.text:find('addon version',1,true),'/hbr why')
 do local a=HotsBBRotationShared.addons; assert(#a==1 and a[1].active()==true,'registered once, active for this spec') end
 function why() S('why'); return @PFX@WhyFrame.box.text end
 function expect(tok,src,msg)

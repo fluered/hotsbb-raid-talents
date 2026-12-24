@@ -35,6 +35,7 @@ const R=process.argv[2];for(const f of ['Rules','Engine','Core'])run(fs.readFile
 run(`
 local ev; for _,f in ipairs(made) do if f.scripts.OnEvent then ev=f.scripts.OnEvent end end
 ev(nil,'ADDON_LOADED','HotsBBRotation'); ev(nil,'PLAYER_ENTERING_WORLD')
+assert(SLASH_HOTSBB1=='/hbr' and SLASH_HOTSBBROTATION1=='/hotsbbrotation' and SLASH_HOTSBBROTATION2==nil,'/hbr is the shared command only')
 local S=SlashCmdList.HOTSBBROTATION; local db=HotsBBRotationDB
 local up=HotsBBRotationIcon.scripts.OnMouseUp
 up(nil,'RightButton'); assert(db.enemies==1,'plain right-click must not cycle')

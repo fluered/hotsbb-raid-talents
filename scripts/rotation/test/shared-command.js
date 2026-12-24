@@ -1,4 +1,4 @@
-// Several rotation addons loaded at once, as in the game: /hb must reach only the one
+// Several rotation addons loaded at once, as in the game: /hbr must reach only the one
 // that has rules for the spec being played.   node shared-command.js
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +24,8 @@ for _, f in ipairs(made) do if f.scripts.OnEvent then
 end end
 assert(#HotsBBRotationShared.addons == 3, 'three addons registered, got ' .. #HotsBBRotationShared.addons)
 SlashCmdList.HOTSBB('why')
-assert(${arms.prefix}WhyFrame and ${arms.prefix}WhyFrame.box.text:find('addon version: Arms Warrior', 1, true), 'Arms answers /hb why')
+assert(${arms.prefix}WhyFrame and ${arms.prefix}WhyFrame.box.text:find('addon version: Arms Warrior', 1, true), 'Arms answers /hbr why')
 assert(not ${fury.prefix}WhyFrame and not HotsBBBloodWhyFrame, 'the other addons stay quiet')
-print('ALL PASS 3')
+assert(SLASH_HOTSBB1 == '/hbr' and SLASH_HOTSBBARMSWAR1 == '/hba', 'shared and own commands')
+print('ALL PASS 4')
 `, 'test');

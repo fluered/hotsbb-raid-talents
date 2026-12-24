@@ -31,7 +31,7 @@ _G.HotsBBRotationBloodDK = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Blood DK:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbb why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Blood DK 2026-12-23 #6"
+local BUILD = "Blood DK 2026-12-23 #7"
 
 local DEFAULTS = {
   enabled = true,
@@ -1681,13 +1681,13 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     SLASH_HOTSBBBLOOD1 = "/hbb"
     SLASH_HOTSBBBLOOD2 = "/hotsbbblood"
     SlashCmdList.HOTSBBBLOOD = Slash
-    -- One command for every HotsBB rotation addon: /hb goes to whichever of them has rules
+    -- One command for every HotsBB rotation addon: /hbr goes to whichever of them has rules
     -- for the spec being played. Each addon adds itself here; the first one loaded owns the
     -- command.
     HotsBBRotationShared = HotsBBRotationShared or { addons = {} }
     table.insert(HotsBBRotationShared.addons, { active = function() return rules ~= nil end, slash = Slash })
     if not SlashCmdList.HOTSBB then
-      SLASH_HOTSBB1 = "/hb"
+      SLASH_HOTSBB1 = "/hbr" -- not /hb: the Homebound addon has that
       SLASH_HOTSBB2 = "/hotsbb"
       SlashCmdList.HOTSBB = function(msg)
         for _, addon in ipairs(HotsBBRotationShared.addons) do

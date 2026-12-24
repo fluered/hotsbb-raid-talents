@@ -1825,7 +1825,7 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("@SL@ (or /hb on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
+    Print("@SL@ (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
     return
   end
   ApplyLayout()
@@ -1862,16 +1862,17 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
-    SLASH_@PFXU@1 = "@SL@"
-    SLASH_@PFXU@2 = "@SLASHLONG@"
+    local own = { "@SL@", "@SLASHLONG@" }
+    if own[1] == "/hbr" then table.remove(own, 1) end -- /hbr is the shared command below
+    for i, text in ipairs(own) do _G["SLASH_@PFXU@" .. i] = text end
     SlashCmdList.@PFXU@ = Slash
-    -- One command for every HotsBB rotation addon: /hb goes to whichever of them has rules
+    -- One command for every HotsBB rotation addon: /hbr goes to whichever of them has rules
     -- for the spec being played. Each addon adds itself here; the first one loaded owns the
     -- command. (The same lines are in the Death Knight addons, which are separate copies.)
     HotsBBRotationShared = HotsBBRotationShared or { addons = {} }
     table.insert(HotsBBRotationShared.addons, { active = function() return rules ~= nil end, slash = Slash })
     if not SlashCmdList.HOTSBB then
-      SLASH_HOTSBB1 = "/hb"
+      SLASH_HOTSBB1 = "/hbr" -- not /hb: the Homebound addon has that
       SLASH_HOTSBB2 = "/hotsbb"
       SlashCmdList.HOTSBB = function(msg)
         for _, addon in ipairs(HotsBBRotationShared.addons) do
