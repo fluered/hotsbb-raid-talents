@@ -18,6 +18,7 @@ const SUITES = [
   { spec: 'fury', file: 'fury.lua', variants: ['slayer', 'thane'] },
   { spec: 'havoc', file: 'havoc.lua', variants: ['felscarred', 'aldrachi'] },
   { spec: 'havoc', file: 'havoc-opener.lua', variants: ['x'] },
+  { spec: 'sv', file: 'sv.lua', variants: ['packleader', 'sentinel'] },
 ];
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 
