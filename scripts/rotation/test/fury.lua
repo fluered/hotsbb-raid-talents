@@ -1,0 +1,46 @@
+THANE=VARIANT=='thane'
+ID={rampage=184367,bloodthirst=23881,raging_blow=85288,bloodbath=335096,crushing_blow=335097,execute=5308,whirlwind=190411,odyns_fury=385059,recklessness=1719,avatar=107574,bladestorm=227847,thunder_clap=6343,thunder_blast=435222,storm_bolt=107570}
+known={[184367]=true,[23881]=true,[85288]=true,[396749]=true,[385059]=true,[1719]=true,[107574]=true,[227847]=not THANE,[6343]=true,[12950]=true,[5308]=true,[THANE and 434969 or 444767]=true,[435607]=THANE}
+reload()
+usable[ID.execute]=false; usable[280735]=false; usable[ID.storm_bolt]=false; usable[446035]=false
+local t=why(); assert(t:find('Fury Warrior reads',1,true) and t:find('rage:',1,true),'report')
+expect('recklessness','sim','pull: Recklessness'); cast('recklessness',true)
+over[ID.bloodthirst]=ID.bloodbath; over[ID.raging_blow]=ID.crushing_blow
+if THANE then
+  expect('avatar','sim','Avatar'); cast('avatar',true)
+  usable[ID.rampage]='short'
+  expect('bloodbath','sim','Recklessness: the Bloodthirst button is Bloodbath'); cast('bloodbath',true)
+  expect('crushing_blow','sim','and Raging Blow is Crushing Blow'); cast('crushing_blow',true)
+  over[ID.thunder_clap]=ID.thunder_blast
+  expect('thunder_blast','sim','Thunder Blast charge during Avatar'); cast('thunder_blast'); over[ID.thunder_clap]=nil
+  usable[ID.rampage]=nil
+  expect('rampage','sim','80 rage in Recklessness: Rampage'); cast('rampage')
+  now=now+12; over={}; down[ID.bloodthirst]=false; down[ID.raging_blow]=false
+  usable[ID.rampage]='short'
+  expect('bloodthirst','sim','Recklessness over, no rage: Bloodthirst'); cast('bloodthirst',true)
+  expect('raging_blow','sim','Raging Blow'); cast('raging_blow',true)
+  down[ID.odyns_fury]=true
+  expect('thunder_clap','sim','nothing else: Thunder Clap')
+  units=3; melee={nameplate1=true,nameplate2=true}; down[ID.odyns_fury]=false
+  expect('odyns_fury','sim','3 targets: Odyns Fury first'); cast('odyns_fury',true)
+  expect('thunder_clap','sim','3 targets, no cleave charges: Thunder Clap')
+else
+  expect('rampage','sim','Recklessness up, Bladestorm ready: Rampage'); cast('rampage'); usable[ID.rampage]='short'
+  expect('bladestorm','sim','Bladestorm in Recklessness'); cast('bladestorm',true)
+  usable[ID.execute]=nil; glow[ID.execute]=true
+  expect('execute','sim','Sudden Death in Recklessness: Execute'); glow[ID.execute]=nil; usable[ID.execute]=false
+  usable[ID.rampage]='short'
+  expect('crushing_blow','sim','Crushing Blow (Raging Blow button)'); cast('crushing_blow',true)
+  expect('odyns_fury','sim','Odyns Fury in Recklessness'); cast('odyns_fury',true)
+  expect('bloodbath','sim','Bloodbath (Bloodthirst button)'); cast('bloodbath',true)
+  now=now+12; over={}; down[ID.bloodthirst]=false; down[ID.raging_blow]=false
+  expect('raging_blow','sim','Recklessness over, no rage: Raging Blow'); cast('raging_blow',true)
+  expect('bloodthirst','sim','Bloodthirst'); cast('bloodthirst',true)
+  expect('whirlwind','sim','nothing else: Whirlwind')
+  usable[ID.rampage]=nil; expect('rampage','sim','80 rage: Rampage')
+  units=3; melee={nameplate1=true,nameplate2=true}; cast('rampage'); cast('rampage')
+  expect('whirlwind','sim','3 targets, cleave charges used up: Whirlwind'); cast('whirlwind')
+  expect('avatar','sim','3 targets: Avatar'); cast('avatar',true)
+  expect('rampage','sim','3 targets with charges: Rampage')
+end
+print(why():match('Fury Warrior reads.-\n\n'))

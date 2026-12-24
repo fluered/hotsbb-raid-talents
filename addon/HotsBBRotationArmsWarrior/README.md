@@ -27,5 +27,5 @@ settings, own `/hba` command.
 
 ## Updating the rules
 
-`node scripts/export-rotation-armswarrior.js` recompiles `Rules.lua` from the list in `scripts/rotation/`
+`node scripts/rotation/build.js arms` recompiles `Rules.lua` from the list in `scripts/rotation/`
 (`--fetch` downloads the current list first, `--check` only reports whether it is stale).

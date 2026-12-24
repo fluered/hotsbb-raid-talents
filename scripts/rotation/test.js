@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// Runs the addons outside the game, against a stand-in for the WoW client (test/wow-stub.lua).
+//
+//   node scripts/rotation/test.js            every suite
+//   node scripts/rotation/test.js arms       only the suites of one addon
+//   node scripts/rotation/test.js --verbose  print every step, not just the totals
+//
+// A suite is a Lua file in test/ run once per variant (VARIANT is a global the file reads,
+// usually the hero tree). Each starts from a fresh Lua state.
+const fs = require('fs');
+const path = require('path');
+const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require('fengari');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SUITES = [
+  { spec: 'arms', file: 'arms.lua', variants: ['colossus', 'slayer'] },
+  { spec: 'prot', file: 'prot.lua', variants: ['colossus', 'thane'] },
+  { spec: 'fury', file: 'fury.lua', variants: ['slayer', 'thane'] },
+  { spec: 'havoc', file: 'havoc.lua', variants: ['felscarred', 'aldrachi'] },
+  { spec: 'havoc', file: 'havoc-opener.lua', variants: ['x'] },
+];
+const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+
+function runSuite(suite, variant, verbose) {
+  const { addon, spec } = require('./specs/' + suite.spec);
+  const fillNames = s => s.split('@DIR@').join(addon.dir).split('@PFXU@').join(addon.prefix.toUpperCase())
+    .split('@PFX@').join(addon.prefix).split('@SPECID@').join(String(spec.specID));
+  const L = lauxlib.luaL_newstate();
+  lualib.luaL_openlibs(L);
+  const out = [];
+  // print() is collected inside Lua and read back afterwards, so a passing suite can stay quiet.
+  const collect = () => {
+    lua.lua_getglobal(L, to_luastring('TEST_OUTPUT'));
+    const text = lua.lua_isnil(L, -1) ? '' : to_jsstring(lua.lua_tostring(L, -1));
+    lua.lua_pop(L, 1);
+    out.length = 0;
+    if (text) out.push(...text.replace(/\n$/, '').split('\n'));
+  };
+  const run = (src, name) => {
+    if (lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring(name))) throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
+    lua.lua_pushstring(L, to_luastring(addon.dir)); // an addon file's first argument is its folder name
+    if (lua.lua_pcall(L, 1, 0, 0)) throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
+  };
+  const label = `${suite.file} (${variant})`;
+  try {
+    run(`VARIANT='${variant}'\nTEST_OUTPUT=''\nfunction print(...) local t={} for i=1,select('#',...) do t[#t+1]=tostring((select(i,...))) end TEST_OUTPUT=TEST_OUTPUT..table.concat(t,'\\t')..'\\n' end\n` + fillNames(read(path.join(__dirname, 'test', 'wow-stub.lua'))), 'stub');
+    for (const f of ['Rules', 'Engine', 'Core']) run(read(path.join(ROOT, 'addon', addon.dir, f + '.lua')), '@' + f);
+    run(fillNames(read(path.join(__dirname, 'test', 'helpers.lua'))) + read(path.join(__dirname, 'test', suite.file)) + "\nprint('ALL PASS '..n)\n", 'test');
+  } catch (e) {
+    collect();
+    console.log(out.join('\n'));
+    console.log(`FAIL  ${label}: ${e.message}`);
+    return false;
+  }
+  collect();
+  if (verbose) console.log(out.join('\n'));
+  console.log(`ok    ${label}: ${out[out.length - 1]}`);
+  return true;
+}
+
+const args = process.argv.slice(2);
+const only = args.filter(a => !a.startsWith('--'));
+let failed = 0;
+for (const suite of SUITES) {
+  if (only.length && !only.includes(suite.spec)) continue;
+  for (const variant of suite.variants) if (!runSuite(suite, variant, args.includes('--verbose'))) failed++;
+}
+if (failed) { console.error(`${failed} suite(s) failed`); process.exit(1); }

@@ -23,6 +23,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "fengari": "^0.1.5",
     "js-yaml": "^5.4.1",
     "luaparse": "^0.3.1",
     "tailwindcss": "^4",

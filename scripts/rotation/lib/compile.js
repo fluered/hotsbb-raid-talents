@@ -1,107 +1,6 @@
-#!/usr/bin/env node
-// Compiles SimulationCraft's Fury Warrior priority list into
-// addon/HotsBBRotationFuryWarrior/Rules.lua. A separate addon and a separate script, copied from
-// the Blood DK one (export-rotation-furywarrior.js); neither touches the other.
-//
-// Rage is hidden in combat, so it is only known as above or below what Rampage costs.
-// Enrage is followed from Rampage; the Bloodthirst crits that also cause it cannot be seen.
-//
-//   node scripts/export-rotation-furywarrior.js            compile the vendored APL snapshot
-//   node scripts/export-rotation-furywarrior.js --fetch    refresh the snapshot from simc first
-//   node scripts/export-rotation-furywarrior.js --check    fail if Rules.lua is stale
-const fs = require('fs');
-const path = require('path');
+// Compiles a SimulationCraft action priority list into an addon's Rules.lua.
+// Shared by every addon built from scripts/rotation/base; a spec file supplies the SPEC.
 const crypto = require('crypto');
-
-const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, 'addon', 'HotsBBRotationFuryWarrior', 'Rules.lua');
-
-const SPEC = {
-  specID: 72,
-  label: 'Fury Warrior',
-  powerName: 'rage',
-  apl: path.join(__dirname, 'rotation', 'warrior_fury.simc'),
-  url: 'https://raw.githubusercontent.com/simulationcraft/simc/midnight/ActionPriorityLists/default/warrior_fury.simc',
-  spells: {
-    rampage: [184367],
-    bloodthirst: [23881],
-    raging_blow: [85288],
-    // What Bloodthirst and Raging Blow turn into during Recklessness (Reckless Abandon).
-    bloodbath: [335096],
-    crushing_blow: [335097],
-    execute: [5308, 280735],
-    whirlwind: [190411],
-    odyns_fury: [385059],
-    recklessness: [1719],
-    avatar: [107574],
-    bladestorm: [227847, 446035],
-    thunder_clap: [6343],
-    thunder_blast: [435222],
-    storm_bolt: [107570],
-  },
-  talents: {
-    recklessness: 1719, slayers_dominance: 444767, lightning_strikes: 434969, improved_whirlwind: 12950,
-    deep_wounds: 1261060, wrath_and_fury: 392936, massacre: 206315, hack_and_slash: 383877,
-  },
-  heroTrees: { slayer: 444767, mountain_thane: 434969 },
-  cooldownModel: {},
-  rechargeCuts: [],
-  buffs: {
-    recklessness: { gain: ['recklessness'], duration: 12 },
-    avatar: { gain: ['avatar'], duration: 20 },
-    bladestorm: { gain: ['bladestorm'], duration: 4 },
-    // Rampage always enrages; a Bloodthirst crit also does, which the addon cannot see, so
-    // once my own timer runs out Enrage may or may not still be up.
-    enrage: { gain: ['rampage'], duration: 4, otherSources: 184367 },
-  },
-  glows: {
-    sudden_death: { spells: [5308, 280735], max: 2 },
-    thunder_blast: { spells: [435222], max: 2, override: { bases: [6343], to: 435222 } },
-    bloodbath: { spells: [], max: 1, override: { bases: [23881], to: 335096 }, buff: 'recklessness' },
-    crushing_blow: { spells: [], max: 1, override: { bases: [85288], to: 335097 }, buff: 'recklessness' },
-  },
-  // Whirlwind's cleave charges (Improved Whirlwind): Whirlwind and Thunder Clap fill them,
-  // each single-target strike uses one.
-  counters: {
-    whirlwind: {
-      max: 4, duration: 20,
-      gain: [
-        { cast: 'whirlwind', min: 4, max: 4, talent: 12950 },
-        { cast: 'thunder_clap', min: 0, max: 4, talent: 12950 },
-        { cast: 'thunder_blast', min: 0, max: 4, talent: 12950 },
-      ],
-      spend: [
-        { cast: 'bloodthirst', n: 1 }, { cast: 'bloodbath', n: 1 }, { cast: 'raging_blow', n: 1 },
-        { cast: 'crushing_blow', n: 1 }, { cast: 'execute', n: 1 }, { cast: 'rampage', n: 1 },
-      ],
-    },
-  },
-  learned: {
-    rampage: 184367, bloodthirst: 23881, raging_blow: 85288, bloodbath: 396749, crushing_blow: 396749,
-    odyns_fury: 385059, recklessness: 1719, avatar: 107574, bladestorm: 227847, thunder_clap: 6343,
-    thunder_blast: 435607, storm_bolt: 107570,
-  },
-  needs: { thunder_blast: { glow: 'thunder_blast' }, bloodbath: { glow: 'bloodbath' }, crushing_blow: { glow: 'crushing_blow' } },
-  hiddenBy: { thunder_clap: 'thunder_blast', bloodthirst: 'bloodbath', raging_blow: 'crushing_blow' },
-  passiveWith: {},
-  aliases: {},
-  noWait: ['rampage'],
-  altSpell: {},
-  durations: {},
-  rangeSpell: 23881, // Bloodthirst: an enemy in its range is in melee
-  powerAnchors: [
-    { spell: 184367, cost: 80 }, // Rampage
-  ],
-  assume: {},
-  resolve(id, p, ctx) {
-    if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
-    if (id === 'buff.fury_mid2_4pc_crit.stack') return ctx.unk(); // a set bonus the addon cannot see
-  },
-  skipLists: ['precombat', 'variables', 'trinkets'],
-  ignoredActions: ['auto_attack', 'potion', 'snapshot_stats', 'use_items', 'use_item', 'charge', 'heroic_leap', 'pummel',
-    'berserker_stance', 'invoke_external_buff',
-    'fireblood', 'blood_fury', 'berserking', 'ancestral_call', 'arcane_torrent', 'lights_judgment', 'bag_of_tricks'],
-};
 
 // ── APL text → lists of { action, options } ─────────────────────────────────
 
@@ -351,10 +250,10 @@ const luaKey = k => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : `[${luaStr(k)}]`;
 
 function emit(spec, lists, hash) {
   const out = [];
-  out.push('-- Auto-generated by scripts/export-rotation-furywarrior.js from SimulationCraft\'s action priority list.');
+  out.push('-- Auto-generated by scripts/rotation/build.js from SimulationCraft\'s action priority list.');
   out.push('-- Do not hand-edit — change the script or the vendored .simc and regenerate.');
   out.push('');
-  out.push('HotsBBFuryWarRules = {');
+  out.push(spec.rulesGlobal + ' = {');
   out.push(`  [${spec.specID}] = {`);
   out.push(`    label = ${luaStr(spec.label)},`);
   out.push(`    source = ${luaStr(spec.url)},`);
@@ -426,37 +325,6 @@ function emit(spec, lists, hash) {
 // ── Main ────────────────────────────────────────────────────────────────────
 
 // Git may check these files out with CRLF on Windows; that is not a content change.
-const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const hashOf = text => crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
 
-async function main() {
-  const args = process.argv.slice(2);
-  if (args.includes('--fetch')) {
-    const res = await fetch(SPEC.url);
-    if (!res.ok) throw new Error(`Fetching ${SPEC.url}: HTTP ${res.status}`);
-    fs.writeFileSync(SPEC.apl, await res.text());
-    console.log(`Fetched ${path.relative(ROOT, SPEC.apl)}`);
-  }
-  const text = readText(SPEC.apl);
-  const { lists, report } = compileSpec(SPEC, text);
-  const hash = crypto.createHash('sha256').update(text).digest('hex').slice(0, 12);
-
-  const blind = report.filter(r => r.unknown.length);
-  console.log(`${SPEC.label}: ${report.length} rotation lines, ${report.length - blind.length} use only state the addon can track or estimate, ${blind.length} contain a term it cannot see (settled by Blizzard's suggestion):`);
-  for (const r of blind) console.log(`  [${r.list}] ${r.raw}\n      unknown: ${r.unknown.join(', ')}`);
-
-  const lua = emit(SPEC, lists, hash);
-  if (args.includes('--check')) {
-    const current = fs.existsSync(OUT) ? readText(OUT) : '';
-    if (current !== lua) {
-      console.error('Rules.lua is stale — run: node scripts/export-rotation-furywarrior.js');
-      process.exit(1);
-    }
-    console.log('Rules.lua is up to date.');
-    return;
-  }
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, lua);
-  console.log(`Wrote ${path.relative(ROOT, OUT)}`);
-}
-
-main().catch(e => { console.error(e.message); process.exit(1); });
+module.exports = { compileSpec, emit, hashOf };

@@ -1,0 +1,117 @@
+// Fury Warrior: everything that is particular to this addon. The code comes from ../base.
+// Rage is hidden in combat, so it is only known as above or below what Rampage costs.
+// Enrage is followed from Rampage; the Bloodthirst crits that also cause it cannot be seen.
+//
+const path = require('path');
+
+// Names, and the few words the shared code needs filled in. Raise "build" with every change.
+const ADDON = {
+  dir: "HotsBBRotationFuryWarrior",
+  prefix: "HotsBBFuryWar",
+  slash: "hbfu",
+  label: "Fury Warrior",
+  short: "Fury Warrior",
+  build: "2026-12-23 #6",
+  icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
+  power: {
+    name: "rage",
+    Name: "Rage",
+    type: 1
+  },
+  rangeExtra: [
+    85288,
+    184367
+  ],
+  rangeExtraNames: "Raging Blow, Rampage",
+  rangeName: "Bloodthirst",
+  overrideExample: "Bloodthirst into Bloodbath"
+};
+
+const SPEC = {
+  specID: 72,
+  label: 'Fury Warrior',
+  powerName: 'rage',
+  apl: path.join(__dirname, '..', 'warrior_fury.simc'),
+  url: 'https://raw.githubusercontent.com/simulationcraft/simc/midnight/ActionPriorityLists/default/warrior_fury.simc',
+  spells: {
+    rampage: [184367],
+    bloodthirst: [23881],
+    raging_blow: [85288],
+    // What Bloodthirst and Raging Blow turn into during Recklessness (Reckless Abandon).
+    bloodbath: [335096],
+    crushing_blow: [335097],
+    execute: [5308, 280735],
+    whirlwind: [190411],
+    odyns_fury: [385059],
+    recklessness: [1719],
+    avatar: [107574],
+    bladestorm: [227847, 446035],
+    thunder_clap: [6343],
+    thunder_blast: [435222],
+    storm_bolt: [107570],
+  },
+  talents: {
+    recklessness: 1719, slayers_dominance: 444767, lightning_strikes: 434969, improved_whirlwind: 12950,
+    deep_wounds: 1261060, wrath_and_fury: 392936, massacre: 206315, hack_and_slash: 383877,
+  },
+  heroTrees: { slayer: 444767, mountain_thane: 434969 },
+  cooldownModel: {},
+  rechargeCuts: [],
+  buffs: {
+    recklessness: { gain: ['recklessness'], duration: 12 },
+    avatar: { gain: ['avatar'], duration: 20 },
+    bladestorm: { gain: ['bladestorm'], duration: 4 },
+    // Rampage always enrages; a Bloodthirst crit also does, which the addon cannot see, so
+    // once my own timer runs out Enrage may or may not still be up.
+    enrage: { gain: ['rampage'], duration: 4, otherSources: 184367 },
+  },
+  glows: {
+    sudden_death: { spells: [5308, 280735], max: 2 },
+    thunder_blast: { spells: [435222], max: 2, override: { bases: [6343], to: 435222 } },
+    bloodbath: { spells: [], max: 1, override: { bases: [23881], to: 335096 }, buff: 'recklessness' },
+    crushing_blow: { spells: [], max: 1, override: { bases: [85288], to: 335097 }, buff: 'recklessness' },
+  },
+  // Whirlwind's cleave charges (Improved Whirlwind): Whirlwind and Thunder Clap fill them,
+  // each single-target strike uses one.
+  counters: {
+    whirlwind: {
+      max: 4, duration: 20,
+      gain: [
+        { cast: 'whirlwind', min: 4, max: 4, talent: 12950 },
+        { cast: 'thunder_clap', min: 0, max: 4, talent: 12950 },
+        { cast: 'thunder_blast', min: 0, max: 4, talent: 12950 },
+      ],
+      spend: [
+        { cast: 'bloodthirst', n: 1 }, { cast: 'bloodbath', n: 1 }, { cast: 'raging_blow', n: 1 },
+        { cast: 'crushing_blow', n: 1 }, { cast: 'execute', n: 1 }, { cast: 'rampage', n: 1 },
+      ],
+    },
+  },
+  learned: {
+    rampage: 184367, bloodthirst: 23881, raging_blow: 85288, bloodbath: 396749, crushing_blow: 396749,
+    odyns_fury: 385059, recklessness: 1719, avatar: 107574, bladestorm: 227847, thunder_clap: 6343,
+    thunder_blast: 435607, storm_bolt: 107570,
+  },
+  needs: { thunder_blast: { glow: 'thunder_blast' }, bloodbath: { glow: 'bloodbath' }, crushing_blow: { glow: 'crushing_blow' } },
+  hiddenBy: { thunder_clap: 'thunder_blast', bloodthirst: 'bloodbath', raging_blow: 'crushing_blow' },
+  passiveWith: {},
+  aliases: {},
+  noWait: ['rampage'],
+  altSpell: {},
+  durations: {},
+  rangeSpell: 23881, // Bloodthirst: an enemy in its range is in melee
+  powerAnchors: [
+    { spell: 184367, cost: 80 }, // Rampage
+  ],
+  assume: {},
+  resolve(id, p, ctx) {
+    if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
+    if (id === 'buff.fury_mid2_4pc_crit.stack') return ctx.unk(); // a set bonus the addon cannot see
+  },
+  skipLists: ['precombat', 'variables', 'trinkets'],
+  ignoredActions: ['auto_attack', 'potion', 'snapshot_stats', 'use_items', 'use_item', 'charge', 'heroic_leap', 'pummel',
+    'berserker_stance', 'invoke_external_buff',
+    'fireblood', 'blood_fury', 'berserking', 'ancestral_call', 'arcane_torrent', 'lights_judgment', 'bag_of_tricks'],
+};
+
+module.exports = { addon: ADDON, spec: SPEC };
