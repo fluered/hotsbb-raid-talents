@@ -32,6 +32,23 @@ if SLAYER then
   w=why(); assert(w:find('cleave,if=dot.rend_dot.remains<=gcd',1,true),'new target with Sudden Death lit: execute phase unknown again')
   print('    ok: forgotten on a new target')
   glow[ID.execute]=nil; usable[ID.execute]=false
+  show('Execute not usable, no proc: not the execute phase')
+  glow[ID.execute]=true; usable[ID.execute]=nil
+  w=why(); assert(not w:find('mortal_strike,if=buff.executioners_precision.stack=2',1,true),'Sudden Death lit right after a definite no: must stay off the execute list')
+  print('    ok: "not the execute phase" held through a Sudden Death proc')
+  now=now+16
+  w=why(); assert(w:find('mortal_strike,if=buff.executioners_precision.stack=2',1,true),'a no older than 15s is not held')
+  print('    ok: and let go after 15s')
+  glow[ID.execute]=nil; usable[ID.execute]=false
+  do -- Bladestorm's free Mortal Strikes are not presses
+    local s=I.State(); local before=s.lastCast.mortal_strike
+    I.OnPlayerCast(ID.bladestorm); now=now+0.8; I.OnPlayerCast(ID.mortal_strike); now=now+1.1; I.OnPlayerCast(ID.mortal_strike)
+    assert(s.lastCast.mortal_strike==before,'free Mortal Strike counted as a press')
+    assert(s.prevGcd[1]=='bladestorm','free Mortal Strike must not become the previous press')
+    now=now+5; I.OnPlayerCast(ID.mortal_strike); assert(s.lastCast.mortal_strike==now,'a Mortal Strike after Bladestorm is a press again')
+    print('    ok: Bladestorm\'s free Mortal Strikes are not presses')
+    now=now+60
+  end
   cast('rend'); local id=I.Evaluate(true); assert(I.TokenFor(id)~='rend','Rend is up')
   EV(nil,'PLAYER_REGEN_ENABLED')
   expect('rend','sim','after combat ends the Rend timer is gone: Rend first on the next target')

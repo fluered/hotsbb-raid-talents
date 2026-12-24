@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-23 #8",
+  build: "2026-12-23 #9",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -63,6 +63,10 @@ const SPEC = {
   // hides the time left. Resets and talent cuts make these an upper bound.
   cooldownModel: { colossus_smash: { model: 'cast', base: 45, min: 20 }, mortal_strike: { model: 'hasted', base: 6 } },
   rechargeCuts: [],
+  // Bladestorm strikes with free Mortal Strikes the game reports as casts of mine (53 of 107
+  // in one raid boss). They use up Executioner's Precision like a real one but are not
+  // presses. `seconds` is Bladestorm's length without haste.
+  autoCast: { mortal_strike: { after: 'bladestorm', seconds: 6, hasted: true } },
   buffs: {
     avatar: { gain: ['avatar'], duration: 20 },
     sweeping_strikes: { gain: ['sweeping_strikes'], duration: 12 },

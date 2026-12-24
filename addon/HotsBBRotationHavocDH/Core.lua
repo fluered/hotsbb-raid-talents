@@ -31,7 +31,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-23 #10"
+local BUILD = "Havoc DH 2026-12-23 #11"
 
 local DEFAULTS = {
   enabled = true,
@@ -414,6 +414,27 @@ end
 
 local unknownCasts = {} -- my recent casts that matched no rotation spell, for /hbh why
 
+-- What a cast of `token` does to the stacks counted in rules.counters.
+local autoCasts = 0 -- casts the game made for me this session (rules.autoCast), for /hbh why
+local function UpdateCounters(token, now)
+  for name, counter in pairs(rules.counters or {}) do
+    local s = counters[name] or { lo = 0, hi = 0 }
+    counters[name] = s
+    if s.at and now - s.at > counter.duration then s.lo, s.hi = 0, 0 end
+    for _, spend in ipairs(counter.spend) do
+      if spend.cast == token then
+        s.lo, s.hi = math.max(0, s.lo - spend.n), math.max(0, s.hi - spend.n)
+      end
+    end
+    for _, gain in ipairs(counter.gain) do
+      if gain.cast == token and (not gain.talent or HasTalent(gain.talent)) then
+        s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
+        s.at = now
+      end
+    end
+  end
+end
+
 local function OnPlayerCast(spellID)
   if not rules then return end
   local id = plain(spellID)
@@ -440,6 +461,15 @@ local function OnPlayerCast(spellID)
   local passive = rules.passiveWith and rules.passiveWith[token]
   if passive and HasTalent(passive) then return end
   local now = GetTime()
+  -- A cast the game makes for me (Bladestorm's free Mortal Strikes): it uses up what a real
+  -- one would, but it is not a press and starts no cooldown of its own.
+  local auto = rules.autoCast and rules.autoCast[token]
+  local trigger = auto and lastCast[auto.after]
+  if trigger and now - trigger < auto.seconds * (auto.hasted and (gcdLength or gcdMax) / 1.5 or 1) + 0.3 then
+    UpdateCounters(token, now)
+    autoCasts = autoCasts + 1
+    return
+  end
   lastCast[token] = now
   -- A button and the spell it turns into share one cooldown (Thunder Clap and Thunder
   -- Blast): a press of either starts it for both.
@@ -478,22 +508,7 @@ local function OnPlayerCast(spellID)
       buffStart[name] = now
     end
   end
-  for name, counter in pairs(rules.counters or {}) do
-    local s = counters[name] or { lo = 0, hi = 0 }
-    counters[name] = s
-    if s.at and now - s.at > counter.duration then s.lo, s.hi = 0, 0 end
-    for _, spend in ipairs(counter.spend) do
-      if spend.cast == token then
-        s.lo, s.hi = math.max(0, s.lo - spend.n), math.max(0, s.hi - spend.n)
-      end
-    end
-    for _, gain in ipairs(counter.gain) do
-      if gain.cast == token and (not gain.talent or HasTalent(gain.talent)) then
-        s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
-        s.at = now
-      end
-    end
-  end
+  UpdateCounters(token, now)
 end
 
 -- ── Reading combat state ─────────────────────────────────────────────────────
@@ -1090,6 +1105,10 @@ local function BuildEnv(blizzardToken, ending)
       l.since = nil
     end
     if l.on then return true end
+    -- "Not usable, and not for lack of fury" is as definite the other way, and health only
+    -- falls: while a proc hides the answer, the last "no" for this target stands for a while.
+    if u == false then l.noAt = GetTime() end
+    if u == nil and l.noAt and GetTime() - l.noAt < 15 then return false end
     return u
   end
   function env.power() local lo, hi = PowerRange(); return lo, hi end
@@ -1638,6 +1657,7 @@ local function BuildWhy()
       .. "; target in melee right now: " .. tostring(select(2, pcall(InMelee, "target"))))
   end
   for _, text in ipairs(ProbeReport()) do Add(text) end
+  if rules.autoCast then Add("casts the game made for me, not counted as presses: " .. autoCasts) end
   Add("")
   Add("Recent presses, newest first (what the icon showed just before each):")
   if #history == 0 then Add("  none") end

@@ -36,6 +36,7 @@ HotsBBArmsWarRules = {
     aliases = {  },
     noWait = {  },
     usableDuring = {  },
+    autoCast = { mortal_strike = { after = "bladestorm", seconds = 6, hasted = true } },
     altSpell = {  },
     counters = {
       colossal_might = { max = 10, duration = 24,
