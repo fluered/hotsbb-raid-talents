@@ -137,6 +137,7 @@ if SLAYER then -- saving Colossus Smash keeps Bladestorm back too
   local w=why(); local shown=tostring(w:match("showing: [^\n]*"))
   assert(not shown:find("Bladestorm",1,true) and not shown:find("Colossus Smash",1,true),"neither on the main icon: "..shown)
   I.OnPlayerCast(ID.colossus_smash,true); down[ID.colossus_smash]=true; now=now+1.2; I.Refresh()
+  expect("cleave","sim","three Collateral Damage stacks first, as the sim has it"); I.OnPlayerCast(ID.cleave); now=now+1.2; I.Refresh()
   expect("bladestorm","sim","Colossus Smash pressed: Bladestorm comes with it")
   print("    ok: Bladestorm waits with a saved Colossus Smash")
 end
