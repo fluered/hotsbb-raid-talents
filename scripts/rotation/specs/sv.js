@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsv",
   label: "Survival Hunter",
   short: "Survival Hunter",
-  build: "2026-12-25 #4",
+  build: "2026-12-25 #5",
   icon: "Interface\\Icons\\Ability_Hunter_Camouflage",
   power: { name: "focus", Name: "Focus", type: 2 },
   rangeExtra: [],
@@ -100,6 +100,9 @@ const SPEC = {
     // Sentinel's Mark lands on targets by chance; the game does not show it to addons.
     if (p[0] === 'debuff' && p[1] === 'sentinels_mark') return ctx.unk();
   },
+  // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
+  // shows them small beside it.
+  holdable: ['takedown', 'boomstick'],
   skipLists: ['precombat', 'cds', 'trinkets'],
   ignoredActions: ['auto_attack', 'retarget', 'use_item', 'use_items', 'potion', 'invoke_external_buff',
     'snapshot_stats', 'summon_pet', 'berserking', 'blood_fury', 'ancestral_call', 'fireblood'],

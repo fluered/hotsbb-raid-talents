@@ -12,7 +12,7 @@ const ADDON = {
   slash: "hbh",
   label: "Havoc Demon Hunter",
   short: "Havoc DH",
-  build: "2026-12-25 #15",
+  build: "2026-12-25 #16",
   icon: "Interface\\Icons\\Ability_DemonHunter_ChaosStrike",
   power: {
     name: "fury",
@@ -162,6 +162,9 @@ const SPEC = {
     lines.splice(first, 0, retreat);
     return lines.join('\n');
   },
+  // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
+  // shows them small beside it.
+  holdable: ['metamorphosis', 'the_hunt', 'eye_beam', 'essence_break'],
   skipLists: ['precombat', 'items'],
   ignoredActions: ['auto_attack', 'retarget_auto_attack', 'pick_up_fragment', 'potion', 'snapshot_stats', 'use_items', 'use_item',
     'arcane_torrent'],

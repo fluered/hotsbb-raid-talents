@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-25 #13",
+  build: "2026-12-25 #14",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -105,6 +105,9 @@ const SPEC = {
   noWait: ['rampage'],
   altSpell: {},
   durations: {},
+  // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
+  // shows them small beside it.
+  holdable: ['recklessness', 'avatar', 'bladestorm', 'odyns_fury'],
   rangeSpell: 23881, // Bloodthirst: an enemy in its range is in melee
   powerAnchors: [
     { spell: 184367, cost: 80 }, // Rampage

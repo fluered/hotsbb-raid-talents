@@ -274,6 +274,7 @@ function emit(spec, lists, hash) {
     for (const c of spec.rechargeCuts) out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}${c.talent ? `, talent = ${c.talent}` : ''}${c.glow ? `, glow = ${luaStr(c.glow)}` : ''}${c.hasted ? ', hasted = true' : ''} },`);
     out.push('    },');
   }
+  out.push(`    holdable = { ${(spec.holdable || []).map(k => `${luaKey(k)} = true`).join(', ')} },`);
   out.push(`    needs = { ${Object.entries(spec.needs || {}).map(([k, v]) => `${luaKey(k)} = { ${v.glow ? 'glow = ' + luaStr(v.glow) : 'buff = ' + luaStr(v.buff)} }`).join(', ')} },`);
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);

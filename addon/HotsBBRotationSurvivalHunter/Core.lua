@@ -31,7 +31,7 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-25 #4"
+local BUILD = "Survival Hunter 2026-12-25 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -70,6 +70,15 @@ local countReadable = true -- false when the client would not say which nameplat
 local GCD_SPELL = 61304  -- Blizzard's dummy spell that carries the global cooldown
 local onGCD = {}         -- [spellID] = isOnGCD as of the last SPELL_UPDATE_COOLDOWN
 local flagsAt = 0        -- when that was
+-- A cooldown I am saving (rules.holdable): after HOLD_AFTER presses of something else while
+-- the icon shows it, the icon moves on to the next button and the cooldown is shown small
+-- beside it, until I press it or the fight ends.
+local HOLD_AFTER = 2
+local saved = {}         -- [token] = true: being saved
+local savedShown = nil   -- spellID of the saved cooldown the list wants right now
+local savedSkip = false  -- true while evaluating with the saved cooldowns left out
+local passed = { token = nil, presses = 0 }
+local refreshedAt = 0    -- when the icon was last brought up to date
 local heldShort = {}     -- [spellID] = true: short of focus earlier in this GCD (see ShortOfPower)
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
@@ -478,6 +487,20 @@ local function OnPlayerCast(spellID)
     if turned == token then lastCast[base] = now elseif base == token and rules.spells[turned] then lastCast[turned] = now end
   end
   lastPressAt = now
+  -- Pressing something else while the icon has been on a cooldown for a moment: saving it.
+  saved[token] = nil
+  local showing = shownLog[1]
+  if showing and showing.label ~= token and rules.holdable and rules.holdable[showing.label] and now - showing.since >= 0.5
+    and now - refreshedAt < 0.5 then -- only an icon that is being kept up to date counts
+    if passed.token ~= showing.label then passed.token, passed.presses = showing.label, 0 end
+    passed.presses = passed.presses + 1
+    if passed.presses >= HOLD_AFTER and not saved[showing.label] then
+      saved[showing.label] = true
+      RecLine("saving %s: passed over %d times, the icon moves on", showing.label, passed.presses)
+    end
+  else
+    passed.token, passed.presses = nil, 0
+  end
   wipe(heldShort) -- whatever was short before this cast paid or brought focus is out of date
   CountChargeSpent(token)
   local press = { token = token, at = now }
@@ -1201,6 +1224,7 @@ local function BuildEnv(blizzardToken, ending)
 
   function env.castable(token)
     if not learned(token) then return false end
+    if savedSkip and saved[token] then return false end
     -- A spell that only exists while a proc or a buff of mine is up (a button that has
     -- turned into it), and the plain spell that button is not while it has.
     local need = rules.needs and rules.needs[token]
@@ -1245,13 +1269,15 @@ local function SomethingComingBack()
 end
 
 -- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
-local function Evaluate(wantTrace)
+local function EvaluateOnce(wantTrace)
   local blizzardID = BlizzardPick()
   if not rules then return blizzardID, "blizzard", nil, blizzardID end
   local blizzardToken = TokenFor(blizzardID)
   -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
   -- priority list has no opinion on that and nothing in it would work anyway.
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
+  -- Blizzard asking for the cooldown I am saving says nothing about what to press meanwhile.
+  if savedSkip and blizzardToken and saved[blizzardToken] then blizzardToken = nil end
   local result, trace
   -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
   local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
@@ -1277,6 +1303,25 @@ local function Evaluate(wantTrace)
   local spellID = rules.spells[result.spell][1]
   if result.spell == blizzardToken then spellID = blizzardID end
   return spellID, result.source, result.line, blizzardID, trace
+end
+
+-- What the icon shows. If that would be a cooldown I am saving, the list is read again
+-- without it, and the cooldown goes in the small icon instead (savedShown).
+local function Evaluate(wantTrace)
+  savedSkip, savedShown = false, nil
+  local id, source, line, blizzardID, trace = EvaluateOnce(wantTrace)
+  local token = id and next(saved) and TokenFor(id)
+  if token and saved[token] then
+    savedSkip = true
+    local ok, id2, source2, line2, _, trace2 = pcall(EvaluateOnce, wantTrace)
+    savedSkip = false
+    if not ok then error(id2, 0) end
+    if id2 and id2 ~= id then
+      savedShown = id
+      return id2, source2, line2, blizzardID, trace2
+    end
+  end
+  return id, source, line, blizzardID, trace
 end
 
 -- ── Keybinds ─────────────────────────────────────────────────────────────────
@@ -1464,7 +1509,14 @@ local function Refresh()
       end
     end
   end
-  if failed then spellID, source, blizzardID = BlizzardPick(), "error", nil end
+  if failed then spellID, source, blizzardID = BlizzardPick(), "error", nil; savedShown = nil end
+  if savedShown then
+    frame.saved.icon:SetTexture(C_Spell.GetSpellTexture(savedShown))
+    frame.saved.keybind:SetText(db.showKeybind and KeybindFor(savedShown) or "")
+    frame.saved:Show()
+  else
+    frame.saved:Hide()
+  end
 
   frame.current = { spellID = spellID, source = source, line = line, blizzardID = blizzardID }
   if spellID then
@@ -1510,6 +1562,7 @@ local function Refresh()
     shownLog[1].source = source -- same spell, but maybe for another reason by now
   end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
+  refreshedAt = GetTime()
 end
 
 local function ShowTooltip(self)
@@ -1608,6 +1661,22 @@ local function CreateIcon()
   frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   frame.alt.icon:SetDesaturated(true)
 
+  -- The cooldown I am saving, small and to the left: ready whenever I want it.
+  frame.saved = CreateFrame("Frame", nil, top)
+  frame.saved:SetSize(30, 30)
+  frame.saved:SetPoint("RIGHT", frame, "LEFT", -4, 0)
+  frame.saved.bg = frame.saved:CreateTexture(nil, "BACKGROUND")
+  frame.saved.bg:SetAllPoints()
+  frame.saved.bg:SetColorTexture(1, 0.82, 0, 1)
+  frame.saved.icon = frame.saved:CreateTexture(nil, "ARTWORK")
+  frame.saved.icon:SetPoint("TOPLEFT", 2, -2)
+  frame.saved.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+  frame.saved.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  frame.saved.keybind = frame.saved:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+  frame.saved.keybind:SetPoint("TOPRIGHT", frame.saved, "TOPRIGHT", -2, -2)
+  frame.saved.keybind:SetTextColor(1, 1, 1)
+  frame.saved:Hide()
+
   frame.keybind = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
   frame.keybind:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
   frame.keybind:SetJustifyH("RIGHT")
@@ -1643,6 +1712,10 @@ local function BuildWhy()
   if not ok then Add("evaluation error: " .. tostring(spellID)) return out end
   Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
+  if next(saved) then
+    Add("saving (passed over " .. HOLD_AFTER .. " times; back on the icon after the fight): " .. table.concat(SortedKeys(saved), ", ")
+      .. (savedShown and "; shown small now: " .. (SpellName(savedShown) or savedShown) or ""))
+  end
   local plates = {}
   local auto = AutoCountEnemies(function(unit, p)
     plates[#plates + 1] = ("  %s %s: counted=%s attackable=%s inCombat=%s dead=%s reaction=%s sameNeutralAsTarget=%s inMelee=%s"):format(
@@ -1928,6 +2001,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     wipe(usableLatch)
   elseif event == "PLAYER_REGEN_ENABLED" then
     wipe(prevGcd)
+    wipe(saved)
+    passed.token, passed.presses = nil, 0
     wipe(usableLatch)
     -- Timers for my debuffs on a target: the fight is over, so the next target has none.
     for name, buff in pairs(rules and rules.buffs or {}) do
@@ -1953,5 +2028,5 @@ HBR._internal = {
   LoadSpec = LoadSpec,
   Refresh = Refresh,
   Slash = Slash,
-  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, counters = counters, snapshot = snapshot, db = db } end,
+  State = function() return { rules = rules, lastCast = lastCast, prevGcd = prevGcd, buffStart = buffStart, counters = counters, snapshot = snapshot, db = db, saved = saved, savedShown = savedShown, shown = shownLog[1] and shownLog[1].label } end,
 }

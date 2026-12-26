@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-25 #13",
+  build: "2026-12-25 #14",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -110,6 +110,9 @@ const SPEC = {
   noWait: [],
   altSpell: {},
   durations: {},
+  // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
+  // shows them small beside it.
+  holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear', 'sweeping_strikes'],
   rangeSpell: 12294, // Mortal Strike: an enemy in its range is in melee
   powerAnchors: [
     { spell: 1464, cost: 20 },  // Slam

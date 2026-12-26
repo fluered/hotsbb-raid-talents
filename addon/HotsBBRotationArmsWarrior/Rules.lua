@@ -31,6 +31,7 @@ HotsBBArmsWarRules = {
     passiveWith = {  },
     cooldownModel = { colossus_smash = { model = "cast", base = 45, min = 20 }, mortal_strike = { model = "hasted", base = 6 } },
     rechargeCuts = {},
+    holdable = { avatar = true, colossus_smash = true, bladestorm = true, ravager = true, champions_spear = true, sweeping_strikes = true },
     needs = { heroic_strike = { glow = "heroic_strike" } },
     hiddenBy = { slam = "heroic_strike" },
     aliases = {  },

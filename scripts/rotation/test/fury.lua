@@ -55,3 +55,19 @@ do -- Bladestorm's own Bloodbaths are not presses and leave the Whirlwind charge
   assert(why():find('whirlwind: 3 to 3',1,true),'a pressed Bloodbath uses a charge: '..tostring(why():match('whirlwind: [^\n]*')))
   print('    ok: Bladestorm\'s own Bloodbaths are not presses')
 end
+do -- a cooldown passed over twice is saved: the icon moves on and shows it small
+  now=now+200; down={}; over={}; units=1; melee={}; I.Refresh()
+  expect('recklessness','sim','Recklessness ready again')
+  now=now+1; I.Refresh(); I.OnPlayerCast(ID.whirlwind)
+  assert(not next(I.State().saved),'one press past it is not saving yet')
+  now=now+1; I.Refresh(); I.OnPlayerCast(ID.whirlwind)
+  assert(I.State().saved.recklessness,'passed over twice: saved')
+  local id=I.Evaluate(); assert(I.TokenFor(id)~='recklessness','the icon must move on, got '..tostring(I.TokenFor(id)))
+  assert(I.State().savedShown==ID.recklessness,'Recklessness shown small')
+  assert(why():find('saving',1,true),'the report says what is being saved')
+  now=now+1; I.Refresh(); I.OnPlayerCast(ID.recklessness); assert(not next(I.State().saved),'pressing it ends the saving')
+  now=now+200; down={}; I.Refresh(); now=now+1; I.Refresh(); I.OnPlayerCast(ID.whirlwind); now=now+1; I.Refresh(); I.OnPlayerCast(ID.whirlwind)
+  assert(I.State().saved.recklessness,'saved again; icon shows '..tostring(I.State().shown)..' eval '..tostring(I.TokenFor((I.Evaluate()))))
+  EV(nil,'PLAYER_REGEN_ENABLED'); assert(not next(I.State().saved),'the end of the fight puts it back on the icon')
+  print('    ok: a cooldown passed over twice is saved')
+end

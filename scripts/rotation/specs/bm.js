@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbr",
   label: "Beast Mastery Hunter",
   short: "Beast Mastery",
-  build: "2026-12-25 #23",
+  build: "2026-12-25 #24",
   icon: "Interface\\Icons\\Ability_Druid_FerociousBite",
   power: { name: "focus", Name: "Focus", type: 2 },
   // Unused: the pet does the measuring (SPEC.pet), not a melee strike of mine.
@@ -119,6 +119,9 @@ const SPEC = {
     }
   },
   // Lists that are not part of the GCD rotation the addon recommends.
+  // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
+  // shows them small beside it.
+  holdable: ['bestial_wrath'],
   skipLists: ['precombat', 'cds', 'trinkets'],
   // Non-rotational actions that may appear inside rotation lists.
   ignoredActions: ['auto_shot', 'retarget', 'use_item', 'use_items', 'potion', 'invoke_external_buff',
