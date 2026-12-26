@@ -90,3 +90,39 @@ assert(#fights==before+1,'an empty fight is not kept')
 S('keep'); assert(f.keep==true,'/keep pins the last boss')
 S('reset'); assert(HotsBBArmsWarDB.record and #HotsBBArmsWarDB.record.fights==before+1,'reset leaves recordings alone')
 print('    ok: recorder')
+if SLAYER then -- hidden procs answered from my own presses
+  known[334779]=true; known[845]=true; reload() -- Collateral Damage and Cleave talented
+  now=now+300; down={}; over={}; glow={}; usable[ID.execute]=false; usable[281000]=false; usable[ID.cleave]=nil; usable[ID.slam]=nil
+  units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  local function cd() return tostring(why():match("collateral_damage: [^\n]*")) end
+  I.OnPlayerCast(ID.mortal_strike); now=now+1.2
+  assert(cd():find("0 to 0",1,true),"no Sweeping Strikes, no stack: "..cd())
+  I.OnPlayerCast(ID.sweeping_strikes); now=now+1.2; I.OnPlayerCast(ID.cleave); now=now+1.2
+  assert(cd():find("1 to 1",1,true),"Cleave on 3+ keeps one: "..cd())
+  I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.OnPlayerCast(ID.overpower); now=now+1.2
+  assert(cd():find("3 to 3",1,true),"two strikes later it is three: "..cd())
+  down[ID.sweeping_strikes]=true; down[ID.avatar]=true; down[ID.colossus_smash]=true; down[ID.bladestorm]=true
+  expect("cleave","sim","Collateral Damage at three by my count: Cleave")
+  assert(why():find("chosen  cleave,if=buff.collateral_damage.stack=3",1,true),"by the Collateral Damage line: "..tostring(why():match("chosen[^\n]*")))
+  units=2; melee={nameplate1=true}; I.OnPlayerCast(ID.cleave); now=now+1.2
+  assert(cd():find("0 to 0",1,true),"Cleave on two keeps none: "..cd())
+  now=now+20; I.OnPlayerCast(ID.cleave); now=now+1.2; I.OnPlayerCast(ID.slam); now=now+13
+  assert(cd():find("0 to 0",1,true),"stacks run out after 12s: "..cd())
+  -- Sudden Death: one stack, or two once it has been lit for 6s
+  units=1; melee={}; glow[ID.execute]=true; usable[ID.execute]=nil
+  local function sd() return tostring(why():match("sudden_death:[^\n]*")) end
+  assert(sd():find("stacks 1 to 1",1,true),"just lit: one: "..sd())
+  now=now+7; assert(sd():find("stacks 2 to 2",1,true),"lit for 7s: two: "..sd())
+  I.OnPlayerCast(ID.cleave); now=now+1.2 -- Rend up, so the list gets as far as Execute
+  expect("execute","sim","Sudden Death taken as two stacks: Execute first")
+  I.OnPlayerCast(ID.execute); now=now+1.2; assert(sd():find("stacks 1 to 1",1,true),"used one, still lit: one: "..sd())
+  glow[ID.execute]=nil; assert(sd():find("stacks 0 to 0",1,true),"gone: "..sd()); glow[ID.execute]=true; assert(sd():find("stacks 1 to 1",1,true),"lit again: one")
+  -- Executioner is taken as up: Sudden Death Execute comes before Overpower and Slam
+  down[ID.mortal_strike]=true; down[ID.cleave]=true; I.OnPlayerCast(ID.cleave); now=now+1.2
+  expect("execute","sim","one stack, Mortal Strike down: Execute before Overpower")
+  assert(why():find("chosen  execute,if=buff.sudden_death.up&buff.executioner.up",1,true),"by the Executioner line: "..tostring(why():match("chosen[^\n]*")))
+  -- Blizzard asking for Rend: it is not on this target
+  glow[ID.execute]=nil; usable[ID.execute]=false; down[ID.cleave]=false; blizz=ID.rend
+  expect("cleave","sim","Blizzard suggests Rend: Cleave to put it up"); blizz=nil
+  print("    ok: hidden procs")
+end

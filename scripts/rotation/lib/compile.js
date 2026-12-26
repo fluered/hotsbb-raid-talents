@@ -286,7 +286,7 @@ function emit(spec, lists, hash) {
   out.push('    counters = {');
   for (const [k, c] of Object.entries(spec.counters)) {
     out.push(`      ${luaKey(k)} = { max = ${c.max}, duration = ${c.duration},`);
-    out.push(`        gain = { ${c.gain.map(g => `{ cast = ${luaStr(g.cast)}, min = ${g.min}, max = ${g.max}${g.talent ? `, talent = ${g.talent}` : ''} }`).join(', ')} },`);
+    out.push(`        gain = { ${c.gain.map(g => `{ cast = ${luaStr(g.cast)}, min = ${g.min}, max = ${g.max}${g.talent ? `, talent = ${g.talent}` : ''}${g.whileBuff ? `, whileBuff = ${luaStr(g.whileBuff)}` : ''}${g.minEnemies ? `, minEnemies = ${g.minEnemies}` : ''} }`).join(', ')} },`);
     out.push(`        spend = { ${c.spend.map(g => `{ cast = ${luaStr(g.cast)}, n = ${g.n} }`).join(', ')} } },`);
   }
   out.push('    },');
@@ -297,6 +297,7 @@ function emit(spec, lists, hash) {
     if (b.talent) f.push(`talent = ${b.talent}`);
     if (b.maxStacks) f.push(`maxStacks = ${b.maxStacks}`);
     if (b.otherSources) f.push(`otherSources = ${b.otherSources}`);
+    if (b.goneWhenSuggested) f.push(`goneWhenSuggested = ${luaStr(b.goneWhenSuggested)}`);
     if (b.shownBy) f.push(`shownBy = ${luaStr(b.shownBy.glow)}, shownByTalent = ${b.shownBy.talent}, longest = ${b.shownBy.longest}`);
     if (b.onTarget) f.push('onTarget = true');
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
@@ -308,6 +309,7 @@ function emit(spec, lists, hash) {
     const f = [`spells = { ${g.spells.join(', ')} }`, `max = ${g.max}`];
     if (g.override) f.push(`override = { bases = { ${g.override.bases.join(', ')} }, to = ${g.override.to} }`);
     if (g.buff) f.push(`buff = ${luaStr(g.buff)}`);
+    if (g.second) f.push(`second = ${g.second}, spender = ${luaStr(g.spender)}`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
   out.push('    },');

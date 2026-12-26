@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-25 #14",
+  build: "2026-12-25 #15",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -69,15 +69,19 @@ const SPEC = {
   autoCast: { mortal_strike: { after: 'bladestorm', seconds: 6, hasted: true } },
   buffs: {
     avatar: { gain: ['avatar'], duration: 20 },
-    sweeping_strikes: { gain: ['sweeping_strikes'], duration: 12 },
+    // 30s in the combat log (12s on paper), so it is up all the time when used on cooldown.
+    sweeping_strikes: { gain: ['sweeping_strikes'], duration: 30 },
     bladestorm: { gain: ['bladestorm'], duration: 4 },
     // The debuff on the target; every source is a cast of mine.
     colossus_smash: { gain: ['colossus_smash'], duration: 10, onTarget: true },
     // Rend on the current target, from Rend or Cleave. A target swap is not seen.
-    rend_dot: { gain: ['rend', 'cleave'], duration: 15, onTarget: true },
+    // Blizzard asking for Rend is taken as "it is not on this target".
+    rend_dot: { gain: ['rend', 'cleave'], duration: 15, onTarget: true, goneWhenSuggested: 'rend' },
   },
   glows: {
-    sudden_death: { spells: [163201, 281000], max: 2 },
+    // One stack and two look the same. In six +10 to +12 dungeons it was at two 13% of the
+    // time within 3s of being certainly one, 39% at 3-6s and 75% after 6s.
+    sudden_death: { spells: [163201, 281000], max: 2, second: 6, spender: 'execute' },
     heroic_strike: { spells: [1269383], max: 1, override: { bases: [1464], to: 1269383 } },
   },
   counters: {
@@ -90,6 +94,17 @@ const SPEC = {
         { cast: 'cleave', min: 0, max: 1, talent: 429634 },
       ],
       spend: [{ cast: 'demolish', n: 99 }],
+    },
+    // Collateral Damage: with Sweeping Strikes up each single-target strike adds a stack and
+    // Cleave spends them, keeping one when it hits three or more. Counted this way it matched
+    // the combat log at 95% of presses on 3+ targets and 89% on two.
+    collateral_damage: {
+      max: 3, duration: 12,
+      gain: [
+        { cast: 'cleave', min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes', minEnemies: 3 },
+        ...['mortal_strike', 'execute', 'overpower', 'heroic_strike', 'slam'].map(cast => ({ cast, min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes' })),
+      ],
+      spend: [{ cast: 'cleave', n: 99 }],
     },
     // Execute builds it (2 at most), Mortal Strike uses it.
     executioners_precision: {
@@ -118,11 +133,18 @@ const SPEC = {
     { spell: 1464, cost: 20 },  // Slam
     { spell: 12294, cost: 30 }, // Mortal Strike
   ],
-  assume: {},
+  // Rage is hidden. In the execute phase it was over 40 at 96% of the presses where Mortal
+  // Strike was affordable (30 or more), so that is taken as over 40.
+  assume: { 'rage>40': 1 },
   resolve(id, p, ctx) {
     if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
-    // Slayer procs the addon has no way to follow.
-    if (/^buff\.(executioner|imminent_demise|opportunist|collateral_damage)\./.test(id)) return ctx.unk();
+    // Slayer procs the addon cannot see, answered from six dungeons of combat logs:
+    // Executioner was up at 99% of the presses made with Sudden Death up.
+    if (/^buff\.executioner\./.test(id)) return ['num', 1];
+    // Opportunist was at two stacks at 14% of the presses with Overpower ready, and Blizzard
+    // suggesting Overpower said little about it (28%): taken as never two.
+    if (id === 'buff.opportunist.stack') return ['num', 1];
+    if (/^buff\.(imminent_demise|opportunist)\./.test(id)) return ctx.unk();
   },
   skipLists: ['precombat', 'variables', 'trinkets'],
   ignoredActions: ['auto_attack', 'potion', 'snapshot_stats', 'use_items', 'use_item', 'charge', 'pummel',

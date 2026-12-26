@@ -31,7 +31,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-25 #16"
+local BUILD = "Havoc DH 2026-12-25 #17"
 
 local DEFAULTS = {
   enabled = true,
@@ -382,6 +382,7 @@ end
 
 -- [spellID] = when its button was last seen glowing (kept current while it glows).
 local glowLastOn = {}
+local glowOneAt = {} -- [glow name] = when a two-stack proc was last certainly at one (see GlowStacks)
 local glowNow = {}
 
 -- The proc was up for a cast that has just gone off: glowing now, or until a moment ago.
@@ -421,6 +422,14 @@ local function CountChargeSpent(token)
   end
 end
 
+-- Set further down, once enemies can be counted.
+local EnemyCountNow
+-- A buff timed from my own cast is still running.
+local function BuffTimerUp(name, now)
+  local buff, start = rules.buffs[name], buffStart[name]
+  return buff and start and now - start < buff.duration or false
+end
+
 local unknownCasts = {} -- my recent casts that matched no rotation spell, for /hbh why
 
 -- What a cast of `token` does to the stacks counted in rules.counters.
@@ -436,7 +445,11 @@ local function UpdateCounters(token, now)
       end
     end
     for _, gain in ipairs(counter.gain) do
-      if gain.cast == token and (not gain.talent or HasTalent(gain.talent)) then
+      -- A gain can depend on a buff of mine being up (Sweeping Strikes) and on how many
+      -- enemies are in reach.
+      if gain.cast == token and (not gain.talent or HasTalent(gain.talent))
+        and (not gain.whileBuff or BuffTimerUp(gain.whileBuff, now))
+        and (not gain.minEnemies or (EnemyCountNow and EnemyCountNow() or 1) >= gain.minEnemies) then
         s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
         s.at = now
       end
@@ -487,6 +500,10 @@ local function OnPlayerCast(spellID)
     if turned == token then lastCast[base] = now elseif base == token and rules.spells[turned] then lastCast[turned] = now end
   end
   lastPressAt = now
+  -- Using one of a two-stack proc: if it stays lit there is exactly one left from now.
+  for name, glow in pairs(rules.glows or {}) do
+    if glow.second and glow.spender == token and glowOneAt[name] then glowOneAt[name] = now end
+  end
   -- Pressing something else while the icon has been on a cooldown for a moment: saving it.
   saved[token] = nil
   local showing = shownLog[1]
@@ -840,6 +857,7 @@ local function CountEnemies()
   if type(db.enemies) == "number" then return db.enemies end
   return AutoCountEnemies()
 end
+EnemyCountNow = CountEnemies
 
 -- ── Havoc DH reads ──────────────────────────────────────────────────────────────
 
@@ -885,7 +903,23 @@ end
 
 -- Stacks a proc could have, as a range: up -> 1..max, not up -> 0. Asked in order: has the
 -- button turned into the proc's spell, is it glowing, and last the timer from my own casts.
+-- A proc that stacks to two shows the same glow for one and for two. How long it has been
+-- since it was certainly one (it appeared, or I used one and it stayed lit) is the best
+-- guide: glow.second seconds on, a second one has usually arrived.
+local GlowStacksRaw
 local function GlowStacks(name)
+  local lo, hi = GlowStacksRaw(name)
+  local glow = rules.glows and rules.glows[name]
+  if not glow or not glow.second then return lo, hi end
+  if hi == 0 then glowOneAt[name] = nil return lo, hi end
+  if lo == 0 then return lo, hi end -- may or may not be up: nothing to time
+  local now = GetTime()
+  if not glowOneAt[name] then glowOneAt[name] = now end
+  if now - glowOneAt[name] >= glow.second then return 2, 2 end
+  return 1, 1
+end
+
+GlowStacksRaw = function(name)
   local glow = rules.glows and rules.glows[name]
   if not glow then return 0, 0 end
   local over = OverrideIs(glow.override)
@@ -1292,6 +1326,11 @@ local function EvaluateOnce(wantTrace)
   -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
   -- priority list has no opinion on that and nothing in it would work anyway.
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
+  -- Blizzard asking for the spell that puts a debuff up (Rend) means it is not on this
+  -- target, whatever my timer says: a missed hit or a new target is not something I see.
+  for name, buff in pairs(rules.buffs) do
+    if buff.goneWhenSuggested and buff.goneWhenSuggested == blizzardToken then buffStart[name], buffStacks[name] = nil, nil end
+  end
   -- Blizzard asking for the cooldown I am saving says nothing about what to press meanwhile.
   if savedSkip and blizzardToken and saved[blizzardToken] then blizzardToken = nil end
   local result, trace
