@@ -63,7 +63,7 @@ HotsBBFuryWarRules = {
       slayer = {
         { spell = "recklessness", raw = "recklessness" },
         { spell = "rampage", cond = {"lt",{"buff","enrage","remains"},{"gcd"}}, raw = "rampage,if=buff.enrage.remains<gcd" },
-        { spell = "rampage", cond = {"and",{"buff","recklessness","up"},{"ge",{"power"},{"num",100}}}, raw = "rampage,if=buff.recklessness.up&rage>=100" },
+        { spell = "rampage", cond = {"and",{"buff","recklessness","up"},{"assume",1,{"ge",{"power"},{"num",100}}}}, raw = "rampage,if=buff.recklessness.up&rage>=100" },
         { spell = "rampage", cond = {"and",{"buff","recklessness","up"},{"cd","bladestorm","ready"}}, raw = "rampage,if=buff.recklessness.up&cooldown.bladestorm.ready" },
         { spell = "bladestorm", cond = {"or",{"buff","recklessness","up"},{"le",{"num",9999},{"num",5}}}, raw = "bladestorm,if=buff.recklessness.up|target.time_to_die<=5" },
         { spell = "execute", cond = {"and",{"buff","recklessness","up"},{"glow","sudden_death"}}, raw = "execute,if=buff.recklessness.up&buff.sudden_death.up" },
@@ -103,7 +103,7 @@ HotsBBFuryWarRules = {
       thane = {
         { spell = "recklessness", raw = "recklessness" },
         { spell = "avatar", raw = "avatar" },
-        { spell = "rampage", cond = {"or",{"lt",{"buff","enrage","remains"},{"gcd"}},{"ge",{"power"},{"num",100}}}, raw = "rampage,if=buff.enrage.remains<gcd|rage>=100" },
+        { spell = "rampage", cond = {"or",{"lt",{"buff","enrage","remains"},{"gcd"}},{"assume",1,{"ge",{"power"},{"num",100}}}}, raw = "rampage,if=buff.enrage.remains<gcd|rage>=100" },
         { spell = "bloodbath", cond = {"and",{"buff","recklessness","up"},{"lt",{"unk"},{"num",2}}}, raw = "bloodbath,if=buff.recklessness.up&buff.fury_mid2_4pc_crit.stack<2" },
         { spell = "thunder_blast", cond = {"or",{"or",{"eq",{"glow","thunder_blast"},{"num",2}},{"lt",{"buff","avatar","remains"},{"num",2}}},{"lt",{"glow","thunder_blast"},{"num",2}}}, raw = "thunder_blast,if=buff.thunder_blast.stack=2|buff.avatar.remains<2|buff.thunder_blast.remains<2" },
         { spell = "crushing_blow", cond = {"mul",{"talent",383877},{"unk"}}, raw = "crushing_blow,if=buff.hack_and_slash.up" },
@@ -131,7 +131,7 @@ HotsBBFuryWarRules = {
         { spell = "thunder_blast", cond = {"eq",{"glow","thunder_blast"},{"num",2}}, raw = "thunder_blast,if=buff.thunder_blast.stack=2" },
         { spell = "thunder_blast", cond = {"buff","avatar","up"}, raw = "thunder_blast,if=buff.avatar.up" },
         { spell = "thunder_clap", cond = {"or",{"and",{"talent",12950},{"eq",{"counter","whirlwind"},{"num",0}}},{"and",{"buff","avatar","up"},{"gt",{"enemies"},{"num",6}}}}, raw = "thunder_clap,if=talent.improved_whirlwind&buff.whirlwind.stack=0|(buff.avatar.up&active_enemies>6)" },
-        { spell = "rampage", cond = {"or",{"lt",{"buff","enrage","remains"},{"gcd"}},{"ge",{"power"},{"num",100}}}, raw = "rampage,if=buff.enrage.remains<gcd|rage>=100" },
+        { spell = "rampage", cond = {"or",{"lt",{"buff","enrage","remains"},{"gcd"}},{"assume",1,{"ge",{"power"},{"num",100}}}}, raw = "rampage,if=buff.enrage.remains<gcd|rage>=100" },
         { spell = "bloodbath", raw = "bloodbath" },
         { spell = "crushing_blow", cond = {"mul",{"talent",383877},{"unk"}}, raw = "crushing_blow,if=buff.hack_and_slash.up" },
         { spell = "rampage", cond = {"buff","recklessness","up"}, raw = "rampage,if=buff.recklessness.up" },

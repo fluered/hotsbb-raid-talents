@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-25 #14"
+local BUILD = "Fury Warrior 2026-12-25 #15"
 
 local DEFAULTS = {
   enabled = true,

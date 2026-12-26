@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-25 #14",
+  build: "2026-12-25 #15",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -112,7 +112,10 @@ const SPEC = {
   powerAnchors: [
     { spell: 184367, cost: 80 }, // Rampage
   ],
-  assume: {},
+  // Rage is hidden: all the addon knows is that Rampage is affordable (80 or more). In
+  // Recklessness rage comes in twice as fast, and in a +12 log two thirds of those moments
+  // were at 100 or more, so affordable is taken to mean the Recklessness Rampage line applies.
+  assume: { 'rage>=100': 1 },
   resolve(id, p, ctx) {
     if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
     if (id === 'buff.fury_mid2_4pc_crit.stack') return ctx.unk(); // a set bonus the addon cannot see

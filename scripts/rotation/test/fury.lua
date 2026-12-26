@@ -71,3 +71,12 @@ do -- a cooldown passed over twice is saved: the icon moves on and shows it smal
   EV(nil,'PLAYER_REGEN_ENABLED'); assert(not next(I.State().saved),'the end of the fight puts it back on the icon')
   print('    ok: a cooldown passed over twice is saved')
 end
+if not THANE then -- hidden rage: in Recklessness an affordable Rampage is taken as 100 or more
+  now=now+200; down={}; over={}; units=1; melee={}
+  I.OnPlayerCast(ID.recklessness); now=now+1.2; down[ID.recklessness]=true; down[ID.bladestorm]=true
+  over[ID.bloodthirst]=ID.bloodbath; over[ID.raging_blow]=ID.crushing_blow; usable[ID.rampage]=nil
+  I.OnPlayerCast(ID.rampage); now=now+1.2 -- Enraged, so the Enrage line is not what asks for it
+  expect('rampage','sim','Recklessness, Rampage affordable: Rampage before Crushing Blow')
+  assert(why():find('chosen  rampage,if=buff.recklessness.up&rage>=100',1,true),'by the 100 rage line: '..tostring(why():match('chosen[^\n]*')))
+  usable[ID.rampage]='short'; expect('crushing_blow','sim','Rampage not affordable: Crushing Blow')
+end
