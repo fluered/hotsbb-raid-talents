@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-23 #11"
+local BUILD = "Fury Warrior 2026-12-25 #12"
 
 local DEFAULTS = {
   enabled = true,
@@ -485,6 +485,9 @@ local function OnPlayerCast(spellID)
   -- so look up what it showed when that GCD began.
   local left = GCDLeft()
   local began = left > 0 and now + left - (gcdLength or gcdMax) or now
+  -- A press off the GCD (Avatar) lands in the middle of someone else's GCD: that GCD began
+  -- with the press before, so judge this one by what the icon shows now.
+  if now - began > 0.3 then began = now end
   for _, shown in ipairs(shownLog) do
     if shown.since < began - 0.02 then
       press.shown, press.source, press.targets = shown.label, shown.source, shown.targets
