@@ -462,11 +462,12 @@ local function OnPlayerCast(spellID)
   if passive and HasTalent(passive) then return end
   local now = GetTime()
   -- A cast the game makes for me (Bladestorm's free Mortal Strikes): it uses up what a real
-  -- one would, but it is not a press and starts no cooldown of its own.
+  -- one would, but it is not a press and starts no cooldown of its own. A "free" one uses
+  -- up nothing either (Fury's Bladestorm Bloodbaths leave the Whirlwind charges alone).
   local auto = rules.autoCast and rules.autoCast[token]
   local trigger = auto and lastCast[auto.after]
   if trigger and now - trigger < auto.seconds * (auto.hasted and (gcdLength or gcdMax) / 1.5 or 1) + 0.3 then
-    UpdateCounters(token, now)
+    if not auto.free then UpdateCounters(token, now) end
     autoCasts = autoCasts + 1
     return
   end

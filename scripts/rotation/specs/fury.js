@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-25 #12",
+  build: "2026-12-25 #13",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -57,6 +57,12 @@ const SPEC = {
   heroTrees: { slayer: 444767, mountain_thane: 434969 },
   cooldownModel: {},
   rechargeCuts: [],
+  // Bladestorm strikes with Bloodthirst or Bloodbath about every 0.7s by itself; those are not
+  // presses, start no cooldown and (seen in the combat log) leave the Whirlwind charges alone.
+  autoCast: {
+    bloodthirst: { after: 'bladestorm', seconds: 4.5, hasted: true, free: true },
+    bloodbath: { after: 'bladestorm', seconds: 4.5, hasted: true, free: true },
+  },
   buffs: {
     recklessness: { gain: ['recklessness'], duration: 12 },
     avatar: { gain: ['avatar'], duration: 20 },

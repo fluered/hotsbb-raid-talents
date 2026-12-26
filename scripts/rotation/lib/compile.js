@@ -279,7 +279,7 @@ function emit(spec, lists, hash) {
   out.push(`    aliases = { ${Object.entries(spec.aliases).map(([k, v]) => `[${k}] = ${luaStr(v)}`).join(', ')} },`);
   out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
   out.push(`    usableDuring = { ${Object.entries(spec.usableDuring || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
-  if (spec.autoCast) out.push(`    autoCast = { ${Object.entries(spec.autoCast).map(([k, v]) => `${luaKey(k)} = { after = ${luaStr(v.after)}, seconds = ${v.seconds}${v.hasted ? ', hasted = true' : ''} }`).join(', ')} },`);
+  if (spec.autoCast) out.push(`    autoCast = { ${Object.entries(spec.autoCast).map(([k, v]) => `${luaKey(k)} = { after = ${luaStr(v.after)}, seconds = ${v.seconds}${v.hasted ? ', hasted = true' : ''}${v.free ? ', free = true' : ''} }`).join(', ')} },`);
   if (spec.powerFreeGlow) out.push(`    powerFreeGlow = ${luaStr(spec.powerFreeGlow)},`);
   out.push(`    altSpell = { ${Object.entries(spec.altSpell).map(([k, v]) => `${luaKey(k)} = { glow = ${luaStr(v.glow)}, spell = ${v.spell} }`).join(', ')} },`);
   out.push('    counters = {');

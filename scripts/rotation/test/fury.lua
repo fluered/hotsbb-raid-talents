@@ -44,3 +44,14 @@ else
   expect('rampage','sim','3 targets with charges: Rampage')
 end
 print(why():match('Fury Warrior reads.-\n\n'))
+do -- Bladestorm's own Bloodbaths are not presses and leave the Whirlwind charges alone
+  now=now+60; I.OnPlayerCast(ID.whirlwind); now=now+1.2
+  local s=I.State(); local before=s.lastCast.bloodbath
+  I.OnPlayerCast(ID.bladestorm); now=now+0.4; I.OnPlayerCast(ID.bloodbath); now=now+0.7; I.OnPlayerCast(ID.bloodbath); now=now+0.7; I.OnPlayerCast(ID.bloodthirst)
+  assert(s.lastCast.bloodbath==before,'Bladestorm Bloodbath counted as a press')
+  assert(s.prevGcd[1]=='bladestorm','Bladestorm Bloodbath must not become the previous press')
+  assert(why():find('whirlwind: 4 to 4',1,true),'Bladestorm Bloodbaths must not use Whirlwind charges: '..tostring(why():match('whirlwind: [^\n]*')))
+  now=now+6; I.OnPlayerCast(ID.bloodbath); assert(s.lastCast.bloodbath==now,'a Bloodbath after Bladestorm is a press again')
+  assert(why():find('whirlwind: 3 to 3',1,true),'a pressed Bloodbath uses a charge: '..tostring(why():match('whirlwind: [^\n]*')))
+  print('    ok: Bladestorm\'s own Bloodbaths are not presses')
+end

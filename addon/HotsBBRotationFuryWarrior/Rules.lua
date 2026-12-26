@@ -33,6 +33,7 @@ HotsBBFuryWarRules = {
     aliases = {  },
     noWait = { rampage = true },
     usableDuring = {  },
+    autoCast = { bloodthirst = { after = "bladestorm", seconds = 4.5, hasted = true, free = true }, bloodbath = { after = "bladestorm", seconds = 4.5, hasted = true, free = true } },
     altSpell = {  },
     counters = {
       whirlwind = { max = 4, duration = 20,
