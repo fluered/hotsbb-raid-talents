@@ -1071,6 +1071,19 @@ local function LiveIds(token)
   return live
 end
 
+-- A buff a button shows for as long as it lasts (Recklessness keeps Bloodthirst turned into
+-- Bloodbath): true / false, or nil when that button says nothing (talent not taken, or the
+-- client will not say). My own timer cannot know what lengthens the buff; the button does.
+local function BuffShown(name)
+  local buff = rules.buffs[name]
+  if not buff or not buff.shownBy or not HasTalent(buff.shownByTalent) then return nil end
+  local glow = rules.glows and rules.glows[buff.shownBy]
+  local over = glow and OverrideIs(glow.override)
+  -- The button takes a moment to turn after the cast.
+  if over == false and buffStart[name] and GetTime() - buffStart[name] < 1 then return nil end
+  return over
+end
+
 -- rules.atNextPress names a buff the list keeps up with one spell (Beast Cleave with Wild
 -- Thrash). What matters for it is what is left when the next press lands, not now.
 function LeftAtNextPress()
@@ -1199,6 +1212,9 @@ local function BuildEnv(blizzardToken, ending)
     local start = buffStart[name]
     local left = start and (buff.duration - (now - start)) or 0
     if rules.atNextPress and name == rules.atNextPress.buff then left = ending and 0 or LeftAtNextPress() end
+    local shown = BuffShown(name)
+    if shown == true then return math.max(left, 0.1), math.max(left, buff.longest) end
+    if shown == false then return 0, 0 end
     if left > 0 then return left, left end
     -- Expired by my own clock; another source may have re-applied it without a cast.
     if buff.otherSources and HasTalent(buff.otherSources) then return 0, buff.duration end
@@ -1805,7 +1821,9 @@ local function BuildWhy()
     local talented = not buff.talent or HasTalent(buff.talent)
     local left = buffStart[name] and (buff.duration - (now - buffStart[name])) or 0
     local stacks = left > 0 and buff.maxStacks and (", %d stacks by my count"):format(buffStacks[name] or 1) or ""
-    Add(("  %s: %s%s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer", stacks))
+    local shown = talented and BuffShown(name)
+    local live = shown == true and "; up, by its button" or shown == false and "; down, by its button" or ""
+    Add(("  %s: %s%s%s"):format(name, not talented and "not talented" or left > 0 and ("%.1fs left by my timer"):format(left) or "down by my timer", stacks, live))
   end
   return out
 end

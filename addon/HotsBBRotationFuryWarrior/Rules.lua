@@ -42,7 +42,7 @@ HotsBBFuryWarRules = {
         spend = { { cast = "bloodthirst", n = 1 }, { cast = "bloodbath", n = 1 }, { cast = "raging_blow", n = 1 }, { cast = "crushing_blow", n = 1 }, { cast = "execute", n = 1 }, { cast = "rampage", n = 1 } } },
     },
     buffs = {
-      recklessness = { gain = { "recklessness" }, duration = 12 },
+      recklessness = { gain = { "recklessness" }, duration = 12, shownBy = "bloodbath", shownByTalent = 396749, longest = 30 },
       avatar = { gain = { "avatar" }, duration = 20 },
       bladestorm = { gain = { "bladestorm" }, duration = 4 },
       enrage = { gain = { "rampage" }, duration = 4, otherSources = 184367 },

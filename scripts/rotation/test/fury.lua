@@ -80,3 +80,16 @@ if not THANE then -- hidden rage: in Recklessness an affordable Rampage is taken
   assert(why():find('chosen  rampage,if=buff.recklessness.up&rage>=100',1,true),'by the 100 rage line: '..tostring(why():match('chosen[^\n]*')))
   usable[ID.rampage]='short'; expect('crushing_blow','sim','Rampage not affordable: Crushing Blow')
 end
+if not THANE then -- Recklessness is read from the Bloodbath button, not from a 12s timer
+  now=now+200; down={}; over={}; units=1; melee={}; usable[ID.rampage]=nil
+  I.OnPlayerCast(ID.recklessness); now=now+1.2; down[ID.recklessness]=true; down[ID.bladestorm]=true
+  over[ID.bloodthirst]=ID.bloodbath; over[ID.raging_blow]=ID.crushing_blow
+  I.OnPlayerCast(ID.rampage); now=now+18 -- well past 12s, the buttons still turned
+  I.OnPlayerCast(ID.rampage); now=now+1.2
+  expect('rampage','sim','18s into Recklessness, buttons still turned: still the Recklessness Rampage')
+  assert(why():find('chosen  rampage,if=buff.recklessness.up&rage>=100',1,true),'by the Recklessness line: '..tostring(why():match('chosen[^\n]*')))
+  assert(why():find('recklessness: down by my timer; up, by its button',1,true),'the report shows both readings: '..tostring(why():match('recklessness: [^\n]*')))
+  over={}; now=now+0.1
+  local id=I.Evaluate(); assert(not why():find('chosen  rampage,if=buff.recklessness',1,true),'buttons turned back: Recklessness is over')
+  print('    ok: Recklessness follows the Bloodbath button')
+end

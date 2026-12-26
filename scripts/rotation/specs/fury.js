@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-25 #15",
+  build: "2026-12-25 #16",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -64,7 +64,10 @@ const SPEC = {
     bloodbath: { after: 'bladestorm', seconds: 4.5, hasted: true, free: true },
   },
   buffs: {
-    recklessness: { gain: ['recklessness'], duration: 12 },
+    // 12s on paper, about 24s in the combat log (something lengthens it). With Reckless
+    // Abandon the Bloodthirst button stays Bloodbath for exactly as long as it is up, so
+    // that is what is believed; the timer is only for builds without the talent.
+    recklessness: { gain: ['recklessness'], duration: 12, shownBy: { glow: 'bloodbath', talent: 396749, longest: 30 } },
     avatar: { gain: ['avatar'], duration: 20 },
     bladestorm: { gain: ['bladestorm'], duration: 4 },
     // Rampage always enrages; a Bloodthirst crit also does, which the addon cannot see, so
