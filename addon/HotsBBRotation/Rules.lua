@@ -27,6 +27,7 @@ HotsBBRotationRules = {
       { cast = "barbed_shot", spell = "kill_command", seconds = 3, talent = 393933, hasted = true },
     },
     holdable = { bestial_wrath = true },
+    savedWith = {  },
     needs = {  },
     hiddenBy = {  },
     aliases = {  },

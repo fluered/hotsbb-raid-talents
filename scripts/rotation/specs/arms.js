@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-25 #15",
+  build: "2026-12-26 #16",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -128,6 +128,8 @@ const SPEC = {
   // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
   // shows them small beside it.
   holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear', 'sweeping_strikes'],
+  // Bladestorm (Ravager, Demolish) belongs inside Colossus Smash: while that is saved they wait too.
+  savedWith: { bladestorm: ['colossus_smash'], ravager: ['colossus_smash'], demolish: ['colossus_smash'] },
   rangeSpell: 12294, // Mortal Strike: an enemy in its range is in melee
   powerAnchors: [
     { spell: 1464, cost: 20 },  // Slam

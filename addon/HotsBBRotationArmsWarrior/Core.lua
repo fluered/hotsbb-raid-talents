@@ -31,7 +31,7 @@ _G.HotsBBRotationArmsWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Arms Warrior 2026-12-25 #15"
+local BUILD = "Arms Warrior 2026-12-26 #16"
 
 local DEFAULTS = {
   enabled = true,
@@ -76,6 +76,14 @@ local flagsAt = 0        -- when that was
 local HOLD_AFTER = 2
 local saved = {}         -- [token] = true: being saved
 local savedShown = nil   -- spellID of the saved cooldown the list wants right now
+-- A cooldown that is only worth pressing together with one I am saving waits with it
+-- (rules.savedWith: Bladestorm waits while Colossus Smash is saved).
+local function SavedNow(token)
+  if saved[token] then return true end
+  local with = rules and rules.savedWith and rules.savedWith[token]
+  if with then for _, leader in ipairs(with) do if saved[leader] then return true end end end
+  return false
+end
 local savedSkip = false  -- true while evaluating with the saved cooldowns left out
 local passed = { token = nil, presses = 0 }
 local refreshedAt = 0    -- when the icon was last brought up to date
@@ -1274,7 +1282,7 @@ local function BuildEnv(blizzardToken, ending)
 
   function env.castable(token)
     if not learned(token) then return false end
-    if savedSkip and saved[token] then return false end
+    if savedSkip and SavedNow(token) then return false end
     -- A spell that only exists while a proc or a buff of mine is up (a button that has
     -- turned into it), and the plain spell that button is not while it has.
     local need = rules.needs and rules.needs[token]
@@ -1332,7 +1340,7 @@ local function EvaluateOnce(wantTrace)
     if buff.goneWhenSuggested and buff.goneWhenSuggested == blizzardToken then buffStart[name], buffStacks[name] = nil, nil end
   end
   -- Blizzard asking for the cooldown I am saving says nothing about what to press meanwhile.
-  if savedSkip and blizzardToken and saved[blizzardToken] then blizzardToken = nil end
+  if savedSkip and blizzardToken and SavedNow(blizzardToken) then blizzardToken = nil end
   local result, trace
   -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
   local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true

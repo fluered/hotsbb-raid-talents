@@ -21,6 +21,7 @@ HotsBBSurvHuntRules = {
     cooldownModel = { takedown = { model = "fixed", base = 90 } },
     rechargeCuts = {},
     holdable = { takedown = true, boomstick = true },
+    savedWith = {  },
     needs = { moonlight_chakram = { buff = "moonlight_chakram" } },
     hiddenBy = {  },
     aliases = {  },

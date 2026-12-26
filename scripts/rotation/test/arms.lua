@@ -126,3 +126,17 @@ if SLAYER then -- hidden procs answered from my own presses
   expect("cleave","sim","Blizzard suggests Rend: Cleave to put it up"); blizz=nil
   print("    ok: hidden procs")
 end
+if SLAYER then -- saving Colossus Smash keeps Bladestorm back too
+  reload(); now=now+300; down={}; over={}; glow={}; blizz=nil; usable[ID.execute]=false; usable[281000]=false; usable[ID.cleave]=nil
+  units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  I.OnPlayerCast(ID.sweeping_strikes); now=now+1.2; I.OnPlayerCast(ID.cleave); now=now+1.2; I.OnPlayerCast(ID.avatar); now=now+1.2
+  down[ID.sweeping_strikes]=true; down[ID.avatar]=true
+  I.Refresh(); expect("colossus_smash","sim","pack: Colossus Smash")
+  now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.overpower); now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.Refresh()
+  local st=I.State(); assert(st.saved.colossus_smash,"Colossus Smash saved after two presses of something else")
+  local w=why(); local shown=tostring(w:match("showing: [^\n]*"))
+  assert(not shown:find("Bladestorm",1,true) and not shown:find("Colossus Smash",1,true),"neither on the main icon: "..shown)
+  I.OnPlayerCast(ID.colossus_smash,true); down[ID.colossus_smash]=true; now=now+1.2; I.Refresh()
+  expect("bladestorm","sim","Colossus Smash pressed: Bladestorm comes with it")
+  print("    ok: Bladestorm waits with a saved Colossus Smash")
+end

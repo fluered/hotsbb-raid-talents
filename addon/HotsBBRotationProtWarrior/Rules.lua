@@ -30,6 +30,7 @@ HotsBBProtWarRules = {
     cooldownModel = { shield_slam = { model = "hasted", base = 9 }, thunder_clap = { model = "hasted", base = 6, halfDuring = "avatar" }, thunder_blast = { model = "hasted", base = 6, halfDuring = "avatar" } },
     rechargeCuts = {},
     holdable = { avatar = true, ravager = true, champions_spear = true, shield_charge = true, demoralizing_shout = true },
+    savedWith = {  },
     needs = { thunder_blast = { glow = "thunder_blast" }, champions_leap = { buff = "champions_spear" } },
     hiddenBy = { thunder_clap = "thunder_blast" },
     aliases = {  },
