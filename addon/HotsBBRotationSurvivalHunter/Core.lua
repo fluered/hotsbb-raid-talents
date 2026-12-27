@@ -31,7 +31,7 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-26 #14"
+local BUILD = "Survival Hunter 2026-12-27 #15"
 
 local DEFAULTS = {
   enabled = true,
@@ -699,6 +699,54 @@ local function ExactCooldown(token, id)
   return exact
 end
 
+-- A cooldown that is better pressed just after another one (rules.waitFor: on a pack
+-- Bladestorm waits when Colossus Smash is a few seconds from ready). The game hides the time
+-- left, so the leader's length is learned: from my cast to the moment its button comes back.
+local leaderDown = {}   -- [token] = true while the leader was last seen on cooldown
+local function LeaderLength(token, typical)
+  local seen = db and db.cooldownLengths and db.cooldownLengths[token]
+  if not seen or #seen == 0 then return typical end
+  local sorted = { unpack(seen) }
+  table.sort(sorted)
+  return sorted[math.ceil(#sorted / 2)]
+end
+local function WatchLeaders()
+  if not rules or not rules.waitFor then return end
+  for _, wait in pairs(rules.waitFor) do
+    local token, ids = wait.leader, rules.spells[wait.leader]
+    local down = ids and ReadCooldown(ids[1]) or false
+    if leaderDown[token] and not down and lastCast[token] and db then
+      local length = GetTime() - lastCast[token]
+      if length > wait.typical * 0.5 and length < wait.typical * 1.6 then
+        db.cooldownLengths = db.cooldownLengths or {}
+        local seen = db.cooldownLengths[token] or {}
+        seen[#seen + 1] = length
+        while #seen > 7 do table.remove(seen, 1) end
+        db.cooldownLengths[token] = seen
+      end
+    end
+    leaderDown[token] = down
+  end
+end
+-- Seconds until the leader is expected back if `token` should wait for it, else nil.
+local function WaitingFor(token)
+  local wait = rules and rules.waitFor and rules.waitFor[token]
+  if not wait or saved[wait.leader] then return nil end -- a saved leader is not coming
+  if wait.minEnemies and (EnemyCountNow and EnemyCountNow() or 1) < wait.minEnemies then return nil end
+  local ids, cast = rules.spells[wait.leader], lastCast[wait.leader]
+  if not ids or not cast or not ReadCooldown(ids[1]) then return nil end
+  local exact = ExactCooldown(wait.leader, ids[1])
+  local left = exact.remains
+  if not left then
+    left = cast + LeaderLength(wait.leader, wait.typical) - GetTime()
+    -- Overdue by more than a few seconds: my figure is wrong, stop holding.
+    if left < -3 then return nil end
+    left = math.max(0, left)
+  end
+  if left <= wait.within then return left end
+  return nil
+end
+
 -- Training dummies only carry the in-combat flag on and off, so the flag alone makes the count
 -- jump around (and stay at 1 until something cleaves them). Outside instances, neutral mobs
 -- that share the target's name count without it. Neutral only: hostile neighbours that are
@@ -1335,6 +1383,7 @@ local function BuildEnv(blizzardToken, ending)
   function env.castable(token)
     if not learned(token) then return false end
     if savedSkip and SavedNow(token) then return false end
+    if WaitingFor(token) then return false end
     -- A spell that only exists while a proc or a buff of mine is up (a button that has
     -- turned into it), and the plain spell that button is not while it has.
     local need = rules.needs and rules.needs[token]
@@ -1380,6 +1429,7 @@ end
 
 -- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
 local function EvaluateOnce(wantTrace)
+  WatchLeaders()
   local blizzardID = BlizzardPick()
   if not rules then return blizzardID, "blizzard", nil, blizzardID end
   local blizzardToken = TokenFor(blizzardID)
@@ -1957,6 +2007,12 @@ local function BuildWhy()
   Add("Nameplates:")
   if #plates == 0 then Add("  none") end
   for _, text in ipairs(plates) do Add(text) end
+  for token, wait in pairs(rules and rules.waitFor or {}) do
+    local left = WaitingFor(token)
+    Add(("  %s: %s (%s comes back after about %.0fs by my timing)"):format(token,
+      left and ("waiting, %s due in about %.0fs"):format(wait.leader, left) or "not waiting",
+      wait.leader, LeaderLength(wait.leader, wait.typical)))
+  end
   Add("")
   Add("Rules considered:")
   for _, step in ipairs(trace or {}) do Add(("  %s  %s"):format(step.verdict, step.line.raw)) end

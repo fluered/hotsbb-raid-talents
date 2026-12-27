@@ -34,6 +34,7 @@ HotsBBArmsWarRules = {
     readouts = { { name = "sudden_death", aura = 52437, icon = 163201, at = 1 }, { name = "opportunist", aura = 456120, icon = 7384, at = 2 } },
     holdable = { avatar = true, colossus_smash = true, bladestorm = true, ravager = true, champions_spear = true, sweeping_strikes = true },
     savedWithMax = 2,
+    waitFor = { bladestorm = { leader = "colossus_smash", within = 5, typical = 30, minEnemies = 3 } },
     savedWith = { bladestorm = { "colossus_smash" }, ravager = { "colossus_smash" }, demolish = { "colossus_smash" } },
     needs = { heroic_strike = { glow = "heroic_strike" } },
     hiddenBy = { slam = "heroic_strike" },

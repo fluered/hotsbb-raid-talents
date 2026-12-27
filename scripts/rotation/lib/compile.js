@@ -277,6 +277,7 @@ function emit(spec, lists, hash) {
   out.push(`    readouts = { ${(spec.readouts || []).map(r => `{ name = ${luaStr(r.name)}, aura = ${r.aura}, icon = ${r.icon}, at = ${r.at || 2}${r.over ? ', over = true' : ''} }`).join(', ')} },`);
   out.push(`    holdable = { ${(spec.holdable || []).map(k => `${luaKey(k)} = true`).join(', ')} },`);
   if (spec.savedWithMax) out.push(`    savedWithMax = ${spec.savedWithMax},`);
+  if (spec.waitFor) out.push(`    waitFor = { ${Object.entries(spec.waitFor).map(([k, v]) => `${luaKey(k)} = { leader = ${luaStr(v.leader)}, within = ${v.within}, typical = ${v.typical}${v.minEnemies ? `, minEnemies = ${v.minEnemies}` : ''} }`).join(', ')} },`);
   out.push(`    savedWith = { ${Object.entries(spec.savedWith || {}).map(([k, v]) => `${luaKey(k)} = { ${v.map(luaStr).join(', ')} }`).join(', ')} },`);
   out.push(`    needs = { ${Object.entries(spec.needs || {}).map(([k, v]) => `${luaKey(k)} = { ${v.glow ? 'glow = ' + luaStr(v.glow) : 'buff = ' + luaStr(v.buff)} }`).join(', ')} },`);
   out.push(`    hiddenBy = { ${Object.entries(spec.hiddenBy || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);

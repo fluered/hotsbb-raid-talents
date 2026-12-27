@@ -161,6 +161,22 @@ if SLAYER then -- a saved Colossus Smash keeps Bladestorm back on one or two tar
   I.OnPlayerCast(ID.colossus_smash,true); down[ID.colossus_smash]=true; now=now+1.2; I.Refresh()
   until_bladestorm("two targets, Colossus Smash pressed: Bladestorm comes with it")
   print("    ok: on two targets Bladestorm waits with a saved Colossus Smash")
+  -- pack, Colossus Smash a few seconds from ready: Bladestorm waits for it, but not for long
+  reload(); now=now+300; down={}; over={}; glow={}; blizz=nil; usable[ID.execute]=false; usable[281000]=false; usable[ID.cleave]=nil
+  EV(nil,"PLAYER_REGEN_ENABLED"); EV(nil,"PLAYER_REGEN_DISABLED")
+  units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  I.OnPlayerCast(ID.sweeping_strikes); I.OnPlayerCast(ID.avatar); I.OnPlayerCast(ID.colossus_smash,true)
+  down[ID.sweeping_strikes]=true; down[ID.avatar]=true; down[ID.colossus_smash]=true
+  now=now+15; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"15s after Colossus Smash: no wait")
+  now=now+12; I.Refresh(); local w=why()
+  assert(w:find("bladestorm: waiting, colossus_smash due in about 3s",1,true),"27s after: waiting: "..tostring(w:match("bladestorm: [^\n]*")))
+  assert(not w:find("chosen  bladestorm",1,true),"27s after: Bladestorm held back")
+  units=2; melee={nameplate1=true,nameplate2=true}; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"two targets: no wait")
+  units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  now=now+9; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"overdue: the wait gives up")
+  until_bladestorm("overdue Colossus Smash: Bladestorm is offered again")
+  down[ID.colossus_smash]=nil; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"Colossus Smash ready: no wait")
+  print("    ok: on a pack Bladestorm waits up to 5s for Colossus Smash")
 end
 -- marks around the character are noted
 EV(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",ID.execute,123,"LEFT",1)
