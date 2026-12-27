@@ -31,7 +31,7 @@ _G.HotsBBRotationArmsWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Arms Warrior 2026-12-26 #23"
+local BUILD = "Arms Warrior 2026-12-26 #24"
 
 local DEFAULTS = {
   enabled = true,
@@ -80,9 +80,12 @@ local saved = {}         -- [token] = true: being saved
 local savedShown = nil   -- spellID of the saved cooldown the list wants right now
 -- A cooldown that is only worth pressing together with one I am saving waits with it
 -- (rules.savedWith: Bladestorm waits while Colossus Smash is saved).
+local EnemyCountNow -- set once CountEnemies exists
 local function SavedNow(token)
   if saved[token] then return true end
   local with = rules and rules.savedWith and rules.savedWith[token]
+  -- Only up to savedWithMax enemies: on a pack the list wants these whenever they are ready.
+  if with and rules.savedWithMax and (EnemyCountNow and EnemyCountNow() or 1) > rules.savedWithMax then with = nil end
   if with then for _, leader in ipairs(with) do if saved[leader] then return true end end end
   return false
 end
@@ -438,7 +441,6 @@ local function CountChargeSpent(token)
 end
 
 -- Set further down, once enemies can be counted.
-local EnemyCountNow
 -- A buff timed from my own cast is still running.
 local function BuffTimerUp(name, now)
   local buff, start = rules.buffs[name], buffStart[name]

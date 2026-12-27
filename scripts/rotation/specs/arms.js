@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-26 #23",
+  build: "2026-12-26 #24",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -129,6 +129,8 @@ const SPEC = {
   // shows them small beside it.
   holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear', 'sweeping_strikes'],
   // Bladestorm (Ravager, Demolish) belongs inside Colossus Smash: while that is saved they wait too.
+  // On one or two targets only, as in the sim: on three or more it uses them whenever ready.
+  savedWithMax: 2,
   // The game draws the two stack counts the addon cannot read.
   readouts: [
     { name: 'sudden_death', aura: 52437, icon: 163201, at: 1 }, // icon at one stack too, "2" beside it at two

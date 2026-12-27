@@ -126,20 +126,41 @@ if SLAYER then -- hidden procs answered from my own presses
   expect("cleave","sim","Blizzard suggests Rend: Cleave to put it up"); blizz=nil
   print("    ok: hidden procs")
 end
-if SLAYER then -- saving Colossus Smash keeps Bladestorm back too
+if SLAYER then -- a saved Colossus Smash keeps Bladestorm back on one or two targets, not on a pack
+  local function shownNow() return tostring(why():match("showing: ([^\n]*)")) end
+  local function until_bladestorm(msg)
+    for _=1,4 do
+      local s=shownNow(); if s:find("Spell"..ID.bladestorm,1,true) then return end
+      for tok,id in pairs(ID) do if s:find("Spell"..id.." ",1,true) then I.OnPlayerCast(id); break end end
+      now=now+1.2; I.Refresh()
+    end
+    error(msg..": still showing "..shownNow())
+  end
+  -- pack
   reload(); now=now+300; down={}; over={}; glow={}; blizz=nil; usable[ID.execute]=false; usable[281000]=false; usable[ID.cleave]=nil
   units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
   I.OnPlayerCast(ID.sweeping_strikes); now=now+1.2; I.OnPlayerCast(ID.cleave); now=now+1.2; I.OnPlayerCast(ID.avatar); now=now+1.2
   down[ID.sweeping_strikes]=true; down[ID.avatar]=true
   I.Refresh(); expect("colossus_smash","sim","pack: Colossus Smash")
   now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.overpower); now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.Refresh()
-  local st=I.State(); assert(st.saved.colossus_smash,"Colossus Smash saved after two presses of something else")
-  local w=why(); local shown=tostring(w:match("showing: [^\n]*"))
-  assert(not shown:find("Bladestorm",1,true) and not shown:find("Colossus Smash",1,true),"neither on the main icon: "..shown)
+  assert(I.State().saved.colossus_smash,"Colossus Smash saved after two presses of something else")
+  assert(not shownNow():find("Spell"..ID.colossus_smash.." ",1,true),"saved: off the main icon")
+  until_bladestorm("pack, Colossus Smash saved: Bladestorm is still offered")
+  print("    ok: on a pack Bladestorm does not wait for a saved Colossus Smash")
+  -- two targets, Avatar up
+  reload(); now=now+300; down={}; over={}; glow={}; blizz=nil; usable[ID.execute]=false; usable[281000]=false; usable[ID.cleave]=nil
+  EV(nil,"PLAYER_REGEN_ENABLED"); EV(nil,"PLAYER_REGEN_DISABLED") -- a new fight: nothing saved
+  units=2; melee={nameplate1=true,nameplate2=true}
+  I.OnPlayerCast(ID.sweeping_strikes); now=now+1.2; I.OnPlayerCast(ID.cleave); now=now+1.2; I.OnPlayerCast(ID.avatar); now=now+1.2
+  down[ID.sweeping_strikes]=true; down[ID.avatar]=true
+  I.Refresh(); expect("colossus_smash","sim","two targets: Colossus Smash")
+  now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.overpower); now=now+1.2; I.Refresh(); I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.Refresh()
+  assert(I.State().saved.colossus_smash,"Colossus Smash saved on two targets")
+  local s=shownNow(); assert(not s:find("Spell"..ID.bladestorm.." ",1,true) and not s:find("Spell"..ID.colossus_smash.." ",1,true),"two targets: neither on the main icon: "..s)
+  assert(not why():find("chosen  bladestorm",1,true),"two targets: Bladestorm held back")
   I.OnPlayerCast(ID.colossus_smash,true); down[ID.colossus_smash]=true; now=now+1.2; I.Refresh()
-  expect("cleave","sim","three Collateral Damage stacks first, as the sim has it"); I.OnPlayerCast(ID.cleave); now=now+1.2; I.Refresh()
-  expect("bladestorm","sim","Colossus Smash pressed: Bladestorm comes with it")
-  print("    ok: Bladestorm waits with a saved Colossus Smash")
+  until_bladestorm("two targets, Colossus Smash pressed: Bladestorm comes with it")
+  print("    ok: on two targets Bladestorm waits with a saved Colossus Smash")
 end
 -- marks around the character are noted
 EV(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",ID.execute,123,"LEFT",1)
