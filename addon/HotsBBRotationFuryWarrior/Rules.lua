@@ -28,6 +28,7 @@ HotsBBFuryWarRules = {
     passiveWith = {  },
     cooldownModel = {  },
     rechargeCuts = {},
+    readouts = {  },
     holdable = { recklessness = true, avatar = true, bladestorm = true, odyns_fury = true },
     savedWith = {  },
     needs = { thunder_blast = { glow = "thunder_blast" }, bloodbath = { glow = "bloodbath" }, crushing_blow = { glow = "crushing_blow" } },

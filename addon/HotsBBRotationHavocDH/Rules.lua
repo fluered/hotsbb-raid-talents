@@ -29,6 +29,7 @@ HotsBBHavocRules = {
     passiveWith = {  },
     cooldownModel = { eye_beam = { model = "cast", base = 30 }, metamorphosis = { model = "cast", base = 120 }, blade_dance = { model = "hasted", base = 15 }, death_sweep = { model = "hasted", base = 9 } },
     rechargeCuts = {},
+    readouts = {  },
     holdable = { metamorphosis = true, the_hunt = true, eye_beam = true, essence_break = true },
     savedWith = {  },
     needs = { annihilation = { glow = "annihilation" }, death_sweep = { glow = "death_sweep" }, abyssal_gaze = { glow = "abyssal_gaze" }, reavers_glaive = { glow = "reavers_glaive" } },

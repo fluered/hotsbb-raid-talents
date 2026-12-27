@@ -31,6 +31,7 @@ HotsBBArmsWarRules = {
     passiveWith = {  },
     cooldownModel = { colossus_smash = { model = "cast", base = 45, min = 20 }, mortal_strike = { model = "hasted", base = 6 } },
     rechargeCuts = {},
+    readouts = { { name = "sudden_death", aura = 52437, icon = 163201 }, { name = "opportunist", aura = 456120, icon = 7384 } },
     holdable = { avatar = true, colossus_smash = true, bladestorm = true, ravager = true, champions_spear = true, sweeping_strikes = true },
     savedWith = { bladestorm = { "colossus_smash" }, ravager = { "colossus_smash" }, demolish = { "colossus_smash" } },
     needs = { heroic_strike = { glow = "heroic_strike" } },

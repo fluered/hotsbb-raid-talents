@@ -46,6 +46,8 @@ local DEFAULTS = {
 
 local db
 local rules            -- @PFX@Rules[specID] for the active spec, or nil
+local BuildReadouts, readoutsBuilt -- the game-drawn stack counts beside the icon, built once the spec is known
+local readoutState = {}
 local idToToken = {}   -- spellID -> APL token
 local nameToToken = {} -- localized spell name -> APL token (for IDs the data does not list)
 local talents = {}     -- [spellID] = true for every talent taken
@@ -294,6 +296,11 @@ local function LoadSpec()
   local specIndex = getIndex and getIndex()
   local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and @PFX@Rules and @PFX@Rules[specID] or nil
+  if rules and frame and not readoutsBuilt then
+    readoutsBuilt = true
+    local okR, errR = pcall(BuildReadouts)
+    if not okR then readoutState.err = tostring(errR) end
+  end
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffStacks); wipe(counters); wipe(onGCD)
   lastPressAt = nil
   wipe(chargeCount)
@@ -1661,6 +1668,53 @@ local function ApplyLayout()
   frame:EnableMouse(not db.locked)
 end
 
+-- Stack readouts (rules.readouts): a proc's stack count is hidden from addons in combat, but
+-- the game will draw it itself in an aura container that is told which buff to watch. The
+-- addon never learns the number; the player reads it. Each step is noted for /hbr why.
+BuildReadouts = function()
+  for i, r in ipairs(rules.readouts or {}) do
+    local st = {}
+    readoutState[i] = st
+    st.name = r.name
+    local okC, cont = pcall(CreateFrame, "AuraContainer", nil, frame, "CustomAuraContainerTemplate")
+    st.container = okC and cont ~= nil
+    if not st.container then st.err = tostring(cont) end
+    if st.container then
+      cont:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -(i - 1) * 28)
+      pcall(cont.EnableMouse, cont, false)
+      local okU, errU = pcall(cont.SetUnit, cont, "player")
+      st.unit = okU
+      if not okU then st.err = tostring(errU) end
+      if okU then
+        local okS, errS = pcall(cont.AddAuraSlot, cont, "hbr" .. r.name, "HELPFUL|PLAYER", {
+          candidateFilters = { includeSpellIDs = { [r.aura] = true } },
+          initializeFrame = function(button)
+            local okI, errI = pcall(function()
+              button:SetSize(24, 24)
+              button:ClearAllPoints()
+              button:SetPoint("TOPLEFT", cont, "TOPLEFT", 0, 0)
+              local tex = button:CreateTexture(nil, "ARTWORK")
+              tex:SetAllPoints()
+              tex:SetTexture(C_Spell.GetSpellTexture(r.icon))
+              tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+              local fs = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalHuge")
+              fs:SetPoint("LEFT", button, "RIGHT", 4, 0)
+              fs:SetTextColor(1, 0.82, 0)
+              local okN, errN = pcall(button.SetApplicationCount, button, fs, {})
+              st.count = okN
+              if not okN then st.err = tostring(errN) end
+            end)
+            st.init = okI
+            if not okI then st.err = tostring(errI) end
+          end,
+        })
+        st.slot = okS
+        if not okS then st.err = tostring(errS) end
+      end
+    end
+  end
+end
+
 local function CreateIcon()
   frame = CreateFrame("Frame", "@PFX@Icon", UIParent)
   frame:SetSize(52, 52)
@@ -1775,6 +1829,11 @@ local function BuildWhy()
   if not ok then Add("evaluation error: " .. tostring(spellID)) return out end
   Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
+  for _, st in ipairs(readoutState) do
+    Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s count=%s%s"):format(st.name,
+      tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), tostring(st.count), st.err and "; error: " .. st.err or ""))
+  end
+  if readoutState.err then Add("stack readouts failed: " .. readoutState.err) end
   if next(saved) then
     Add("saving (passed over " .. HOLD_AFTER .. " times; back on the icon after the fight): " .. table.concat(SortedKeys(saved), ", ")
       .. (savedShown and "; shown small now: " .. (SpellName(savedShown) or savedShown) or ""))

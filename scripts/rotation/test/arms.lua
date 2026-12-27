@@ -5,7 +5,7 @@ reload()
 usable[ID.execute]=false; usable[281000]=false; usable[ID.storm_bolt]=false; usable[ID.wrecking_throw]=false; usable[262161]=false; usable[446035]=false
 usable[ID.cleave]=false; usable[ID.ravager]=false; usable[ID.champions_spear]=false
 if SLAYER then usable[ID.demolish]=false else usable[ID.bladestorm]=false end
-local t=why(); assert(t:find('Arms Warrior reads',1,true) and t:find('rage:',1,true),'report')
+local t=why(); assert(t:find('Arms Warrior reads',1,true) and t:find('rage:',1,true),'report'); assert(t:find('stack readout sudden_death',1,true) and t:find('stack readout opportunist',1,true),'readouts reported: '..t)
 if SLAYER then
   expect('rend','sim','pull: Rend first'); cast('rend')
   expect('colossus_smash','sim','Colossus Smash'); cast('colossus_smash',true)

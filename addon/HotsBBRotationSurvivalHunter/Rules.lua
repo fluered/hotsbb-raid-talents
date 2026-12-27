@@ -20,6 +20,7 @@ HotsBBSurvHuntRules = {
     passiveWith = {  },
     cooldownModel = { takedown = { model = "fixed", base = 90 } },
     rechargeCuts = {},
+    readouts = {  },
     holdable = { takedown = true, boomstick = true },
     savedWith = {  },
     needs = { moonlight_chakram = { buff = "moonlight_chakram" } },
