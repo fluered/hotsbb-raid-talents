@@ -31,7 +31,7 @@ _G.HotsBBRotationArmsWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Arms Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hba why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Arms Warrior 2026-12-26 #20"
+local BUILD = "Arms Warrior 2026-12-26 #21"
 
 local DEFAULTS = {
   enabled = true,

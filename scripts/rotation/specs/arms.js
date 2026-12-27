@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-26 #20",
+  build: "2026-12-26 #21",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -132,7 +132,6 @@ const SPEC = {
   // The game draws the two stack counts the addon cannot read.
   readouts: [
     { name: 'sudden_death', aura: 52437, icon: 163201, at: 1 }, // icon at one stack too, "2" beside it at two
-    { name: 'sudden_death', aura: 52437, icon: 163201, at: 2, over: true }, // two stacks: Execute covers the main icon
     { name: 'opportunist', aura: 456120, icon: 7384 },
   ],
   savedWith: { bladestorm: ['colossus_smash'], ravager: ['colossus_smash'], demolish: ['colossus_smash'] },
