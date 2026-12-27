@@ -274,7 +274,7 @@ function emit(spec, lists, hash) {
     for (const c of spec.rechargeCuts) out.push(`      { cast = ${luaStr(c.cast)}, spell = ${luaStr(c.spell)}, seconds = ${c.seconds}${c.talent ? `, talent = ${c.talent}` : ''}${c.glow ? `, glow = ${luaStr(c.glow)}` : ''}${c.hasted ? ', hasted = true' : ''} },`);
     out.push('    },');
   }
-  out.push(`    readouts = { ${(spec.readouts || []).map(r => `{ name = ${luaStr(r.name)}, aura = ${r.aura}, icon = ${r.icon}, at = ${r.at || 2}${r.over ? ', over = true' : ''} }`).join(', ')} },`);
+  out.push(`    readouts = { ${(spec.readouts || []).map(r => `{ name = ${luaStr(r.name)}, aura = ${r.aura}, icon = ${r.icon}, at = ${r.at || 2}${r.over ? ', over = true' : ''}${r.maxEnemies ? `, maxEnemies = ${r.maxEnemies}` : ''} }`).join(', ')} },`);
   out.push(`    holdable = { ${(spec.holdable || []).map(k => `${luaKey(k)} = true`).join(', ')} },`);
   if (spec.savedWithMax) out.push(`    savedWithMax = ${spec.savedWithMax},`);
   if (spec.waitFor) out.push(`    waitFor = { ${Object.entries(spec.waitFor).map(([k, v]) => `${luaKey(k)} = { leader = ${luaStr(v.leader)}, within = ${v.within}, typical = ${v.typical}${v.minEnemies ? `, minEnemies = ${v.minEnemies}` : ''} }`).join(', ')} },`);

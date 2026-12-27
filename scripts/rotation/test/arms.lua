@@ -177,6 +177,11 @@ if SLAYER then -- a saved Colossus Smash keeps Bladestorm back on one or two tar
   until_bladestorm("overdue Colossus Smash: Bladestorm is offered again")
   down[ID.colossus_smash]=nil; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"Colossus Smash ready: no wait")
   print("    ok: on a pack Bladestorm waits up to 5s for Colossus Smash")
+  -- the Overpower marker is put away on a pack and back on two targets
+  assert(why():find("stack readout opportunist: put away right now",1,true),"pack: Overpower marker put away")
+  units=2; melee={nameplate1=true,nameplate2=true}; I.Refresh()
+  assert(why():find("stack readout opportunist: on show",1,true),"two targets: Overpower marker back")
+  print("    ok: the Overpower marker is only shown on one or two targets")
 end
 -- marks around the character are noted
 EV(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",ID.execute,123,"LEFT",1)

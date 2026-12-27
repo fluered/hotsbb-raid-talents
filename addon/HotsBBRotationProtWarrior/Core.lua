@@ -1428,8 +1428,24 @@ local function SomethingComingBack()
 end
 
 -- Returns: spellID to show, source, rule line (or nil), Blizzard's spellID.
+-- A marker that only outranks the main icon on a few targets is put away on a pack.
+local function ShowReadouts()
+  local count
+  for _, st in ipairs(readoutState) do
+    if st.frame and st.maxEnemies then
+      count = count or (EnemyCountNow and EnemyCountNow() or 1)
+      local show = count <= st.maxEnemies
+      if st.shown ~= show then
+        st.shown = show
+        pcall(st.frame.SetShown, st.frame, show)
+      end
+    end
+  end
+end
+
 local function EvaluateOnce(wantTrace)
   WatchLeaders()
+  ShowReadouts()
   local blizzardID = BlizzardPick()
   if not rules then return blizzardID, "blizzard", nil, blizzardID end
   local blizzardToken = TokenFor(blizzardID)
@@ -1780,6 +1796,7 @@ BuildReadouts = function()
     st.container = okC and cont ~= nil
     if not st.container then st.err = tostring(cont) end
     if st.container then
+      st.frame, st.maxEnemies = cont, r.maxEnemies
       if r.over then
         cont:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
         cont:SetFrameLevel(frame:GetFrameLevel() + 30) -- above the keybind text of the spell underneath
@@ -1954,6 +1971,11 @@ local function BuildWhy()
   for _, st in ipairs(readoutState) do
     Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s icon=%s count=%s%s"):format(st.name,
       tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), st.bar == nil and "whenever up" or st.bar and "only at full stacks" or "whenever up (bar refused)", tostring(st.count), st.err and "; error: " .. st.err or ""))
+  end
+  for _, st in ipairs(readoutState) do
+    if st.maxEnemies then
+      Add(("stack readout %s: %s (only shown on up to %d enemies)"):format(st.name, st.shown == false and "put away right now" or "on show", st.maxEnemies))
+    end
   end
   if readoutState.err then Add("stack readouts failed: " .. readoutState.err) end
   if next(saved) then

@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-27 #25",
+  build: "2026-12-27 #26",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -133,8 +133,11 @@ const SPEC = {
   savedWithMax: 2,
   // The game draws the two stack counts the addon cannot read.
   readouts: [
-    { name: 'sudden_death', aura: 52437, icon: 163201, at: 1 }, // icon at one stack too, "2" beside it at two
-    { name: 'opportunist', aura: 456120, icon: 7384 },
+    // Both only at two stacks: at one the main icon already says when, and a marker beside
+    // it pulled presses away from Cleave on packs. Overpower at two Opportunist only outranks
+    // the main icon on one or two targets, so on a pack that marker is put away.
+    { name: 'sudden_death', aura: 52437, icon: 163201 },
+    { name: 'opportunist', aura: 456120, icon: 7384, maxEnemies: 2 },
   ],
   // On a pack the sim presses Bladestorm whenever it is ready, even with Colossus Smash a
   // few seconds away; the player would rather have the two together, so it waits up to 5s.
