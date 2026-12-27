@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-26 #21"
+local BUILD = "Fury Warrior 2026-12-26 #22"
 
 local DEFAULTS = {
   enabled = true,
@@ -1671,26 +1671,36 @@ end
 -- Stack readouts (rules.readouts): a proc's stack count is hidden from addons in combat, but
 -- the game will draw it itself in an aura container that is told which buff to watch. The
 -- addon never learns the number; the player reads it. Each step is noted for /hbr why.
+-- A readout with over = true is drawn full size on top of the main icon instead of beside it:
+-- at that many stacks the spell's icon covers whatever the list picked ("press this now").
 BuildReadouts = function()
+  local row = 0
   for i, r in ipairs(rules.readouts or {}) do
     local st = {}
     readoutState[i] = st
-    st.name = r.name
+    st.name = r.name .. (r.over and " (over the icon)" or "")
+    local size = r.over and math.max(frame:GetWidth() or 0, 1) or 28
+    if not r.over then row = row + 1 end
     local okC, cont = pcall(CreateFrame, "AuraContainer", nil, frame, "CustomAuraContainerTemplate")
     st.container = okC and cont ~= nil
     if not st.container then st.err = tostring(cont) end
     if st.container then
-      cont:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -(i - 1) * 32)
+      if r.over then
+        cont:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+        cont:SetFrameLevel(frame:GetFrameLevel() + 30) -- above the keybind text of the spell underneath
+      else
+        cont:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -(row - 1) * 32)
+      end
       pcall(cont.EnableMouse, cont, false)
       local okU, errU = pcall(cont.SetUnit, cont, "player")
       st.unit = okU
       if not okU then st.err = tostring(errU) end
       if okU then
-        local okS, errS = pcall(cont.AddAuraSlot, cont, "hbr" .. r.name, "HELPFUL|PLAYER", {
+        local okS, errS = pcall(cont.AddAuraSlot, cont, "hbr" .. r.name .. i, "HELPFUL|PLAYER", {
           candidateFilters = { includeSpellIDs = { [r.aura] = true } },
           initializeFrame = function(button)
             local okI, errI = pcall(function()
-              button:SetSize(28, 28)
+              button:SetSize(size, size)
               button:ClearAllPoints()
               button:SetPoint("TOPLEFT", cont, "TOPLEFT", 0, 0)
               -- The spell's icon is the fill of a bar the game drives from the stack count, spanning
@@ -1701,18 +1711,21 @@ BuildReadouts = function()
               bar:SetStatusBarTexture(C_Spell.GetSpellTexture(r.icon))
               local opts = { minApplications = r.at - 1, maxApplications = r.at }
               if Enum and Enum.StatusBarInterpolation then opts.interpolation = Enum.StatusBarInterpolation.Immediate end
-              local okB, errB = pcall(button.SetApplicationBar, button, bar, opts)
-              st.bar = okB
+              -- at = 1: the icon is simply there whenever the proc is up, and the number says two.
+              local okB, errB = r.at > 1, nil
+              if okB then okB, errB = pcall(button.SetApplicationBar, button, bar, opts) end
+              st.bar = r.at > 1 and okB or nil
               if not okB then
-                st.err = tostring(errB)
+                if errB then st.err = tostring(errB) end
                 bar:Hide()
-                local tex = button:CreateTexture(nil, "ARTWORK") -- as before: shown whenever the proc is up
+                if r.over then return end -- never cover the main icon without the game deciding when
+                local tex = button:CreateTexture(nil, "ARTWORK") -- shown whenever the proc is up
                 tex:SetAllPoints()
                 tex:SetTexture(C_Spell.GetSpellTexture(r.icon))
                 tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
               end
-              local fs = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalHuge")
-              fs:SetPoint("LEFT", button, "RIGHT", 4, 0)
+              local fs = (r.over and bar or button):CreateFontString(nil, "OVERLAY", "NumberFontNormalHuge")
+              if r.over then fs:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -3, 3) else fs:SetPoint("LEFT", button, "RIGHT", 4, 0) end
               fs:SetTextColor(1, 0.82, 0)
               local okN, errN = pcall(button.SetApplicationCount, button, fs, {})
               st.count = okN
@@ -1844,8 +1857,8 @@ local function BuildWhy()
   Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
   for _, st in ipairs(readoutState) do
-    Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s icon-only-at-full=%s count=%s%s"):format(st.name,
-      tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), tostring(st.bar), tostring(st.count), st.err and "; error: " .. st.err or ""))
+    Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s icon=%s count=%s%s"):format(st.name,
+      tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), st.bar == nil and "whenever up" or st.bar and "only at full stacks" or "whenever up (bar refused)", tostring(st.count), st.err and "; error: " .. st.err or ""))
   end
   if readoutState.err then Add("stack readouts failed: " .. readoutState.err) end
   if next(saved) then

@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-26 #21",
+  build: "2026-12-26 #22",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
