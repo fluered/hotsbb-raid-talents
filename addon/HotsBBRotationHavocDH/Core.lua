@@ -31,7 +31,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-26 #23"
+local BUILD = "Havoc DH 2026-12-26 #24"
 
 local DEFAULTS = {
   enabled = true,
@@ -886,7 +886,7 @@ local function ShowText(v) local ok, t = pcall(tostring, v) return ok and t or "
 local function OverlayEvent(shown, ...)
   local n = select("#", ...)
   local parts = {}
-  for i = 1, math.min(n, 4) do parts[i] = ShowText((select(i, ...))) end
+  for i = 1, math.min(n, 7) do parts[i] = ShowText((select(i, ...))) end
   local id = plain((select(1, ...)))
   local key = id or "?"
   local text = ("%s %s (%s)"):format(shown and "on" or "off", id and (SpellName(id) or id) or "?", table.concat(parts, ", "))
@@ -895,8 +895,22 @@ local function OverlayEvent(shown, ...)
     table.insert(overlayNow[key].where, parts[3] or "?")
     overlayNow[key].at = GetTime()
   elseif id then overlayNow[key] = nil else wipe(overlayNow) end
-  table.insert(overlayLog, 1, { at = GetTime(), text = text })
-  overlayLog[21] = nil
+  -- The game sends "off" in bursts with nothing attached: one line for a burst, and the "on"
+  -- events are never pushed out by them.
+  local last = overlayLog[1]
+  if last and last.text == text and GetTime() - last.at < 0.5 then
+    last.n = (last.n or 1) + 1
+  else
+    table.insert(overlayLog, 1, { at = GetTime(), text = text, on = shown })
+    local offs = 0
+    for i = #overlayLog, 1, -1 do
+      if not overlayLog[i].on then offs = offs + 1 end
+    end
+    for i = #overlayLog, 1, -1 do
+      if (not overlayLog[i].on and offs > 6) then table.remove(overlayLog, i); offs = offs - 1 end
+    end
+    overlayLog[41] = nil
+  end
   RecLine("overlay %s", text)
 end
 local glowEvents = 0     -- glow events seen this session (0 = the events may not reach addons)
@@ -1089,8 +1103,8 @@ local function ProbeReport()
   for key, o in pairs(overlayNow) do marks[#marks + 1] = ("%s at %s"):format(type(key) == "number" and (SpellName(key) or key) or "?", table.concat(o.where, "+")) end
   table.sort(marks)
   out[#out + 1] = "  marks around my character right now: " .. (#marks > 0 and table.concat(marks, "; ") or "none")
-  for i = 1, math.min(#overlayLog, 12) do
-    out[#out + 1] = ("    %.1fs ago  %s"):format(GetTime() - overlayLog[i].at, overlayLog[i].text)
+  for i = 1, math.min(#overlayLog, 30) do
+    out[#out + 1] = ("    %.1fs ago  %s%s"):format(GetTime() - overlayLog[i].at, overlayLog[i].text, overlayLog[i].n and (", %d times"):format(overlayLog[i].n) or "")
   end
   for _, name in ipairs(SortedKeys(rules.counters or {})) do
     local lo, hi = CounterRange(name)
