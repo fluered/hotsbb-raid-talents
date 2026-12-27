@@ -31,7 +31,7 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-26 #9"
+local BUILD = "Survival Hunter 2026-12-26 #10"
 
 local DEFAULTS = {
   enabled = true,
@@ -1680,7 +1680,7 @@ BuildReadouts = function()
     st.container = okC and cont ~= nil
     if not st.container then st.err = tostring(cont) end
     if st.container then
-      cont:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -(i - 1) * 28)
+      cont:SetPoint("TOPLEFT", frame, "TOPRIGHT", 4, -(i - 1) * 32)
       pcall(cont.EnableMouse, cont, false)
       local okU, errU = pcall(cont.SetUnit, cont, "player")
       st.unit = okU
@@ -1690,13 +1690,27 @@ BuildReadouts = function()
           candidateFilters = { includeSpellIDs = { [r.aura] = true } },
           initializeFrame = function(button)
             local okI, errI = pcall(function()
-              button:SetSize(24, 24)
+              button:SetSize(28, 28)
               button:ClearAllPoints()
               button:SetPoint("TOPLEFT", cont, "TOPLEFT", 0, 0)
-              local tex = button:CreateTexture(nil, "ARTWORK")
-              tex:SetAllPoints()
-              tex:SetTexture(C_Spell.GetSpellTexture(r.icon))
-              tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+              -- The spell's icon is the fill of a bar the game drives from the stack count, spanning
+              -- at-1 to at: empty below that many stacks, full at it. So the icon is only there
+              -- when the proc is at "use it now".
+              local bar = CreateFrame("StatusBar", nil, button)
+              bar:SetAllPoints(button)
+              bar:SetStatusBarTexture(C_Spell.GetSpellTexture(r.icon))
+              local opts = { minApplications = r.at - 1, maxApplications = r.at }
+              if Enum and Enum.StatusBarInterpolation then opts.interpolation = Enum.StatusBarInterpolation.Immediate end
+              local okB, errB = pcall(button.SetApplicationBar, button, bar, opts)
+              st.bar = okB
+              if not okB then
+                st.err = tostring(errB)
+                bar:Hide()
+                local tex = button:CreateTexture(nil, "ARTWORK") -- as before: shown whenever the proc is up
+                tex:SetAllPoints()
+                tex:SetTexture(C_Spell.GetSpellTexture(r.icon))
+                tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+              end
               local fs = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalHuge")
               fs:SetPoint("LEFT", button, "RIGHT", 4, 0)
               fs:SetTextColor(1, 0.82, 0)
@@ -1830,8 +1844,8 @@ local function BuildWhy()
   Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
   for _, st in ipairs(readoutState) do
-    Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s count=%s%s"):format(st.name,
-      tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), tostring(st.count), st.err and "; error: " .. st.err or ""))
+    Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s icon-only-at-full=%s count=%s%s"):format(st.name,
+      tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), tostring(st.bar), tostring(st.count), st.err and "; error: " .. st.err or ""))
   end
   if readoutState.err then Add("stack readouts failed: " .. readoutState.err) end
   if next(saved) then
