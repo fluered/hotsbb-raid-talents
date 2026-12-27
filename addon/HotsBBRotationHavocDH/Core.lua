@@ -31,7 +31,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-26 #22"
+local BUILD = "Havoc DH 2026-12-26 #23"
 
 local DEFAULTS = {
   enabled = true,
@@ -877,6 +877,28 @@ EnemyCountNow = CountEnemies
 -- ── Havoc DH reads ──────────────────────────────────────────────────────────────
 
 local glowSeen = {}      -- [spellID] = true while a glow-show event stands for it
+-- The marks the game draws around my character for a proc (spell activation overlays). Which
+-- sides are lit may say how many stacks a proc has, so they are noted for /hbr why and the
+-- fight recording until that is known.
+local overlayNow = {}    -- [spellID or "?"] = { where = { "LEFT", ... }, at = time }
+local overlayLog = {}    -- newest first
+local function ShowText(v) local ok, t = pcall(tostring, v) return ok and t or "?" end
+local function OverlayEvent(shown, ...)
+  local n = select("#", ...)
+  local parts = {}
+  for i = 1, math.min(n, 4) do parts[i] = ShowText((select(i, ...))) end
+  local id = plain((select(1, ...)))
+  local key = id or "?"
+  local text = ("%s %s (%s)"):format(shown and "on" or "off", id and (SpellName(id) or id) or "?", table.concat(parts, ", "))
+  if shown then
+    overlayNow[key] = overlayNow[key] or { where = {} }
+    table.insert(overlayNow[key].where, parts[3] or "?")
+    overlayNow[key].at = GetTime()
+  elseif id then overlayNow[key] = nil else wipe(overlayNow) end
+  table.insert(overlayLog, 1, { at = GetTime(), text = text })
+  overlayLog[21] = nil
+  RecLine("overlay %s", text)
+end
 local glowEvents = 0     -- glow events seen this session (0 = the events may not reach addons)
 local powerMaxSnap -- fury cap, read out of combat
 local RUNIC_POWER = 17 -- fury
@@ -1063,6 +1085,13 @@ local function ProbeReport()
     out[#out + 1] = ("  %s: %s -> stacks %d to %d"):format(name, table.concat(parts, ", "), lo, hi)
   end
   out[#out + 1] = "  glow events seen this session: " .. glowEvents
+  local marks = {}
+  for key, o in pairs(overlayNow) do marks[#marks + 1] = ("%s at %s"):format(type(key) == "number" and (SpellName(key) or key) or "?", table.concat(o.where, "+")) end
+  table.sort(marks)
+  out[#out + 1] = "  marks around my character right now: " .. (#marks > 0 and table.concat(marks, "; ") or "none")
+  for i = 1, math.min(#overlayLog, 12) do
+    out[#out + 1] = ("    %.1fs ago  %s"):format(GetTime() - overlayLog[i].at, overlayLog[i].text)
+  end
   for _, name in ipairs(SortedKeys(rules.counters or {})) do
     local lo, hi = CounterRange(name)
     local shown = "hidden"
@@ -2069,7 +2098,7 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
+events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON_NAME then return end
     HotsBBHavocDB = type(HotsBBHavocDB) == "table" and HotsBBHavocDB or {}
@@ -2099,6 +2128,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
+    pcall(events.RegisterEvent, events, "SPELL_ACTIVATION_OVERLAY_SHOW")
+    pcall(events.RegisterEvent, events, "SPELL_ACTIVATION_OVERLAY_HIDE")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
     local own = { "/hbh", "/hotsbbhavoc" }
     if own[1] == "/hbr" then table.remove(own, 1) end -- /hbr is the shared command below
@@ -2119,6 +2150,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
         print("|cff7ec8ffHotsBB:|r none of the rotation addons has rules for this spec.")
       end
     end
+  elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then
+    pcall(OverlayEvent, event == "SPELL_ACTIVATION_OVERLAY_SHOW", arg1, arg2, arg3, ...)
   elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
     local id = plain(arg1)
     if id then

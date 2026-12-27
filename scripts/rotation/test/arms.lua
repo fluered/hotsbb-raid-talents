@@ -141,3 +141,10 @@ if SLAYER then -- saving Colossus Smash keeps Bladestorm back too
   expect("bladestorm","sim","Colossus Smash pressed: Bladestorm comes with it")
   print("    ok: Bladestorm waits with a saved Colossus Smash")
 end
+-- marks around the character are noted
+EV(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",ID.execute,123,"LEFT",1)
+EV(nil,"SPELL_ACTIVATION_OVERLAY_SHOW",ID.execute,123,"RIGHT",1)
+local w=why(); assert(w:find("marks around my character right now: ",1,true) and w:find("LEFT+RIGHT",1,true),"overlay noted: "..tostring(w:match("marks around[^\n]*")))
+EV(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",ID.execute)
+assert(why():find("marks around my character right now: none",1,true),"overlay cleared")
+print("    ok: marks around the character")
