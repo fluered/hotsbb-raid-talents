@@ -31,14 +31,14 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-26 #8"
+local BUILD = "Survival Hunter 2026-12-26 #9"
 
 local DEFAULTS = {
   enabled = true,
   locked = false,
   scale = 1,
   enemies = "auto",     -- "auto" (hostile nameplates in combat) or a fixed number
-  showBlizzard = true,  -- small icon with Blizzard's pick when the sim rule overrides it
+  showBlizzard = false, -- small icon with Blizzard's pick when the sim rule overrides it (/hbr blizzard turns it on)
   showKeybind = true,   -- the key bound to the suggested spell, in the icon's corner
   showGCD = true,       -- global cooldown swipe over the icon
   point = { "CENTER", "CENTER", 0, -140 },
@@ -2050,6 +2050,8 @@ events:SetScript("OnEvent", function(_, event, arg1, _, arg3)
     for k, v in pairs(DEFAULTS) do
       if db[k] == nil then db[k] = type(v) == "table" and { unpack(v) } or v end
     end
+    -- The small Blizzard icon is off unless asked for again: it used to be on by default.
+    if not db.blizzardIconAsked then db.blizzardIconAsked = true; db.showBlizzard = false end
     RecInit()
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
