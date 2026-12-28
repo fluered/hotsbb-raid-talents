@@ -75,6 +75,7 @@ local history = {}     -- my recent rotation casts for @SL@ why, newest first
 local frame            -- the icon
 local shownLog = {}    -- what the icon showed and since when, newest first
 local gcdLength, gcdLengthAt -- the GCD as last reported by the client, and when
+local gcdSamples, gcdSampleAt = {}, nil -- recent GCD lengths, newest first; when the last one began
 local chargeCount = {} -- [token] = { count, start }: charges counted from my casts
 local lastPressAt      -- GetTime() of my last rotation cast, whatever it was
 local prevGcd = {}     -- most recent rotation casts, newest first
@@ -721,7 +722,20 @@ function GCDLeft()
     return plain(C_Spell.GetSpellCooldownDuration(GCD_SPELL):GetTotalDuration())
   end)
   if gotTotal and type(total) == "number" and total > 0 and total <= 1.5 then
-    gcdLength, gcdLengthAt = total, GetTime()
+    -- One sample per GCD, and the length taken is the middle of the last few: a single
+    -- odd one (the half-second left after releasing an empowered spell) must not read as
+    -- a burst of haste, or every hasted recharge runs a third early.
+    local now = GetTime()
+    local began = ok and type(left) == "number" and now - (total - left) or now
+    if not gcdSampleAt or math.abs(began - gcdSampleAt) > 0.2 then
+      gcdSampleAt = began
+      table.insert(gcdSamples, 1, total)
+      gcdSamples[8] = nil
+      local sorted = { unpack(gcdSamples) }
+      table.sort(sorted)
+      gcdLength = sorted[math.floor((#sorted + 1) / 2) + (#sorted % 2 == 0 and 1 or 0)]
+    end
+    gcdLengthAt = now
   end
   if ok and type(left) == "number" then return math.min(math.max(left, 0), 1.5), true end
   if not lastPressAt then return 0, false end
@@ -2623,6 +2637,7 @@ local function BuildWhy()
     elseif exact.remains or exact.charges then
       figures = (exact.remains and ("%.1fs left"):format(exact.remains) or "")
         .. (exact.charges and (" %.2f charges, full in %.1fs"):format(exact.charges, exact.fullRecharge) or "")
+        .. (exact.estimated and exact.charges and RechargeTime(token) and (", one charge takes %.1fs by my count (GCD taken as %.2fs)"):format(RechargeTime(token), gcdLength or gcdMax) or "")
         .. (exact.estimated and " (estimated)" or "")
     end
     Add(("  %s: at next press: %s; usable=%s onCooldown=%s recharging=%s lastCast=%s"):format(token, figures,

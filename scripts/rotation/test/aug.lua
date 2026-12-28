@@ -138,3 +138,29 @@ do
   known[412713] = nil; reload()
   print('    ok: no Time Skip with Interwoven Threads (' .. tostring(tok) .. ' instead)')
 end
+
+-- A short GCD (what is left after releasing an empowered spell) must not read as haste:
+-- Prescience's hidden recharge is timed at its real length, not a third early.
+do
+  local hasteWas = UnitSpellHaste
+  UnitSpellHaste = function() return 25 end -- GCD 1.2s
+  for k in pairs(down) do down[k] = nil end
+  charges[ID.prescience] = { maxCharges = 2, currentCharges = 2, cooldownDuration = 12, isActive = false }
+  reload()
+  charges[ID.prescience] = { maxCharges = 2, isActive = true } -- in combat: the count is hidden
+  local gt, gl = 1.2, 1.2
+  C_Spell.GetSpellCooldownDuration = function(id)
+    if id ~= 61304 then return nil end
+    return { GetRemainingDuration = function() return gl end, GetTotalDuration = function() return gt end }
+  end
+  down[61304] = true
+  for _, total in ipairs({ 1.2, 1.2, 1.2, 0.84 }) do
+    now = now + 2; gt, gl = total, total
+    I.Evaluate(true)
+  end
+  local took = tonumber(why():match("prescience:[^\n]*one charge takes ([%d%.]+)s"))
+  assert(took and math.abs(took - 12) < 0.05, "Prescience recharge after one short GCD: " .. tostring(took))
+  down[61304] = nil; C_Spell.GetSpellCooldownDuration = nil; charges[ID.prescience] = nil
+  UnitSpellHaste = hasteWas; reload()
+  print("    ok: one short GCD leaves Prescience's recharge at " .. took .. "s")
+end
