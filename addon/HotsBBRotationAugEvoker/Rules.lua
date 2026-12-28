@@ -24,7 +24,7 @@ HotsBBAugRules = {
     },
     learned = { breath_of_eons = 403631, time_skip = 404977, tip_the_scales = 370553, upheaval = 396286, prescience = 409311, ebon_might = 395152 },
     blizzardIgnore = { [360827] = true, [364342] = true, [369459] = true },
-    passiveWith = { deep_breath = 403631 },
+    passiveWith = { deep_breath = 403631, time_skip = 412713 },
     cooldownModel = { breath_of_eons = { model = "fixed", base = 120 }, tip_the_scales = { model = "fixed", base = 120 } },
     rechargeCuts = {},
     readouts = {  },

@@ -16,7 +16,7 @@ const ADDON = {
   slash: "hbaug",
   label: "Augmentation Evoker",
   short: "Augmentation",
-  build: "2026-12-28 #3",
+  build: "2026-12-28 #4",
   icon: "Interface\\Icons\\ClassIcon_Evoker_Augmentation",
   power: { name: "mana", Name: "Mana", type: 0 },
   rangeExtra: [],
@@ -93,7 +93,8 @@ const SPEC = {
   learned: { breath_of_eons: 403631, time_skip: 404977, tip_the_scales: 370553, upheaval: 396286, prescience: 409311, ebon_might: 395152 },
   needs: {},
   // Breath of Eons takes Deep Breath's place.
-  passiveWith: { deep_breath: 403631 },
+  // With Interwoven Threads, Time Skip is a passive and not a button.
+  passiveWith: { deep_breath: 403631, time_skip: 412713 },
   aliases: {},
   // Essence does not come back fast enough to wait for.
   noWait: ['eruption'],

@@ -31,7 +31,7 @@ _G.HotsBBRotationAugEvoker = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Augmentation:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbaug why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Augmentation 2026-12-28 #3"
+local BUILD = "Augmentation 2026-12-28 #4"
 
 local DEFAULTS = {
   enabled = true,

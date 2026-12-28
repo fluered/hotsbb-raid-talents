@@ -125,3 +125,16 @@ do
   blizz = nil
   print("    ok: a Blistering Scales suggestion leaves " .. tostring(tok) .. " on the icon")
 end
+
+-- With Interwoven Threads, Time Skip is a passive: never on the icon.
+do
+  reload(); now = now + 100
+  known[412713] = true; reload()
+  for k in pairs(down) do down[k] = nil end
+  for _, t in ipairs({'ebon_might','breath_of_eons','deep_breath','tip_the_scales','fire_breath','upheaval','prescience'}) do down[ID[t]] = true end
+  cast('ebon_might', 30)
+  local tok = I.TokenFor((I.Evaluate(true)))
+  assert(tok ~= 'time_skip', 'Time Skip is passive with Interwoven Threads, got ' .. tostring(tok))
+  known[412713] = nil; reload()
+  print('    ok: no Time Skip with Interwoven Threads (' .. tostring(tok) .. ' instead)')
+end
