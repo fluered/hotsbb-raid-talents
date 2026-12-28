@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-27 #26",
+  build: "2026-12-27 #27",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -141,8 +141,9 @@ const SPEC = {
   ],
   // On a pack the sim presses Bladestorm whenever it is ready, even with Colossus Smash a
   // few seconds away; the player would rather have the two together, so it waits up to 5s.
-  // Colossus Smash comes back after about 30s here (45s less what rage spent takes off).
-  waitFor: { bladestorm: { leader: 'colossus_smash', within: 5, typical: 30, minEnemies: 3 } },
+  // Colossus Smash comes back after about 30s here (45s less what rage spent takes off),
+  // and up to 40s when little rage was spent (between pulls): it waits those out too.
+  waitFor: { bladestorm: { leader: 'colossus_smash', within: 5, typical: 30, longest: 45, minEnemies: 3 } },
   savedWith: { bladestorm: ['colossus_smash'], ravager: ['colossus_smash'], demolish: ['colossus_smash'] },
   rangeSpell: 12294, // Mortal Strike: an enemy in its range is in melee
   powerAnchors: [

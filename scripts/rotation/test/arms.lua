@@ -173,7 +173,8 @@ if SLAYER then -- a saved Colossus Smash keeps Bladestorm back on one or two tar
   assert(not w:find("chosen  bladestorm",1,true),"27s after: Bladestorm held back")
   units=2; melee={nameplate1=true,nameplate2=true}; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"two targets: no wait")
   units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
-  now=now+9; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"overdue: the wait gives up")
+  now=now+9; I.Refresh(); assert(why():find("bladestorm: waiting",1,true),"36s after, still on cooldown: a slow one, keep waiting")
+  now=now+10; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"past its longest length: the wait gives up")
   until_bladestorm("overdue Colossus Smash: Bladestorm is offered again")
   down[ID.colossus_smash]=nil; I.Refresh(); assert(why():find("bladestorm: not waiting",1,true),"Colossus Smash ready: no wait")
   print("    ok: on a pack Bladestorm waits up to 5s for Colossus Smash")

@@ -738,10 +738,11 @@ local function WaitingFor(token)
   local exact = ExactCooldown(wait.leader, ids[1])
   local left = exact.remains
   if not left then
-    left = cast + LeaderLength(wait.leader, wait.typical) - GetTime()
-    -- Overdue by more than a few seconds: my figure is wrong, stop holding.
-    if left < -3 then return nil end
-    left = math.max(0, left)
+    -- The length varies (rage spent shortens Colossus Smash), so an overdue leader that the
+    -- game still shows on cooldown is simply a slow one: keep waiting, it is the last few
+    -- seconds either way. Only past its longest possible length is my cast time wrong.
+    if GetTime() - cast > wait.longest then return nil end
+    left = math.max(0, cast + LeaderLength(wait.leader, wait.typical) - GetTime())
   end
   if left <= wait.within then return left end
   return nil
