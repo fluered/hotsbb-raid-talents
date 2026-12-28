@@ -12,6 +12,7 @@ them. Its files are **built**; do not edit them there. (Until 2026-12-28 each sp
 | `lib/compile.js` | Turns a SimulationCraft priority list into `Rules-<spec>.lua`. |
 | `*.simc` | The priority lists as last fetched. |
 | `test/`, `test.js` | Tests that run the addons outside the game against a stand-in for the WoW client. |
+| `notes/` | What each spec's addon README said before they became one addon (status, what was tried in game). |
 
 What only some specs need is switched on from the spec file, not copied: `pet` (count the
 enemies around the pet instead of around me) and `atNextPress` (a buff judged by what is left
