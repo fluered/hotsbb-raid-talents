@@ -35,6 +35,7 @@ HotsBBRotationRules = {
     aliases = {  },
     noWait = {  },
     usableDuring = {  },
+    forecast = true,
     altSpell = {  },
     counters = {
     },

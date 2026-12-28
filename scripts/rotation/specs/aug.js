@@ -16,7 +16,7 @@ const ADDON = {
   slash: "hbaug",
   label: "Augmentation Evoker",
   short: "Augmentation",
-  build: "2026-12-28 #5",
+  build: "2026-12-28 #6",
   icon: "Interface\\Icons\\ClassIcon_Evoker_Augmentation",
   power: { name: "mana", Name: "Mana", type: 0 },
   rangeExtra: [],

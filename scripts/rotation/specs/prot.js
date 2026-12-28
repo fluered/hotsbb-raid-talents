@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbp",
   label: "Protection Warrior",
   short: "Prot Warrior",
-  build: "2026-12-28 #39",
+  build: "2026-12-28 #40",
   icon: "Interface\\Icons\\Ability_Warrior_DefensiveStance",
   power: {
     name: "rage",
@@ -107,6 +107,9 @@ const SPEC = {
   durations: {},
   // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
   // shows them small beside it.
+  // The two small icons beside the main one: what is likely to follow it.
+  forecast: true,
+  forecastHasted: ['shield_slam', 'thunder_clap', 'thunder_blast'], // cooldowns that haste shortens
   holdable: ['avatar', 'ravager', 'champions_spear', 'shield_charge', 'demoralizing_shout'],
   rangeSpell: 23922, // Shield Slam: an enemy in its range is in melee
   // Rage is hidden in combat; these bracket it. Costs are read out of combat.

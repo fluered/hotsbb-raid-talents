@@ -246,4 +246,19 @@ local GI=C_Spell.GetSpellInfo; C_Spell.GetSpellInfo=function(id) if id==16827 th
 ev2(nil,'UNIT_PET','player'); local function cnt() S('why'); return tonumber(box.text:match('automatic count: (%d+)')) end
 assert(cnt()==3,'pack of 3 '..tostring(cnt())); reach={target=true,nameplate1=true}; now=now+5; local n5=cnt(); now=now+5; local n10=cnt(); print('count 5s after two drift away:',n5,' after 10s:',n10)
 assert(n5==3,'still a pack'); assert(n10==1,'forgotten in the end'); C_Spell.GetSpellInfo=GI; C_SpellBook=nil; inst=false
-print('ALL PASS 20')`,'test');
+-- Forecast: Barbed Shot and Kill Command charges are spent and not offered once gone
+do local function tk(id) for k,x in pairs(ids) do for _,i in ipairs(x) do if i==id then return k end end end end
+  local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and tk(f[1]))..", "..tostring(f[2] and tk(f[2])) end
+  db.enemies=1; now=now+100; combat=false; I.LoadSpec(); combat=true; C_AssistedCombat=nil; poor={}
+  st[bw]={isActive=true,isOnGCD=false}; cdl[bw]=60
+  for _,c in ipairs({{2,2},{1,2},{0,1},{2,0}}) do
+    ch[kc]={isActive=c[1]<2,maxCharges=2,currentCharges=c[1],cooldownStartTime=now-1,cooldownDuration=7.5}
+    ch[bs]={isActive=c[2]<2,maxCharges=2,currentCharges=c[2],cooldownStartTime=now-1,cooldownDuration=10}
+    st[kc]={isActive=c[1]==0,isOnGCD=false}; st[bs]={isActive=c[2]==0,isOnGCD=false}; cd()
+    local id=I.Evaluate(); local got=ahead(id); print("forecast with Kill Command "..c[1].." Barbed Shot "..c[2]..": "..tostring(tk(id)).." -> "..got)
+    -- Charges run out: never more Barbed Shots in the three presses than there are charges.
+    local seq=tostring(tk(id))..", "..got; local _,bsN=seq:gsub("barbed_shot",""); local _,kcN=seq:gsub("kill_command","")
+    assert(bsN<=c[2] and kcN<=c[1],"more presses than charges: "..seq)
+  end
+end
+print('ALL PASS 21')`,'test');

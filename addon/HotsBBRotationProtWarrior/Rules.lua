@@ -38,6 +38,8 @@ HotsBBProtWarRules = {
     aliases = {  },
     noWait = {  },
     usableDuring = {  },
+    forecast = true,
+    forecastHasted = { shield_slam = true, thunder_clap = true, thunder_blast = true },
     altSpell = {  },
     counters = {
       colossal_might = { max = 10, duration = 24,

@@ -37,6 +37,9 @@ HotsBBFuryWarRules = {
     aliases = {  },
     noWait = { rampage = true },
     usableDuring = {  },
+    forecast = true,
+    forecastHasted = { bloodthirst = true, bloodbath = true, thunder_clap = true, thunder_blast = true },
+    forecastOnly = { bladestorm = { "storm_bolt" } },
     autoCast = { bloodthirst = { after = "bladestorm", seconds = 4.5, hasted = true, free = true }, bloodbath = { after = "bladestorm", seconds = 4.5, hasted = true, free = true } },
     altSpell = {  },
     counters = {

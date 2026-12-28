@@ -93,3 +93,20 @@ if not THANE then -- Recklessness is read from the Bloodbath button, not from a 
   local id=I.Evaluate(); assert(not why():find('chosen  rampage,if=buff.recklessness',1,true),'buttons turned back: Recklessness is over')
   print('    ok: Recklessness follows the Bloodbath button')
 end
+
+-- Forecast: a Rampage spends the 80 rage that made it affordable, so the next one waits
+-- for rage; Bloodthirst's cooldown keeps it from coming straight back.
+do
+  local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and I.TokenFor(f[1]))..', '..tostring(f[2] and I.TokenFor(f[2])) end
+  local baseWas = GetSpellBaseCooldown
+  GetSpellBaseCooldown = function(id) if id == ID.bloodthirst or id == ID.bloodbath then return 4500 end return 0 end
+  reload(); over={}; for k in pairs(down) do down[k]=nil end; usable[ID.rampage]=nil; units=1; melee={}
+  down[ID.recklessness]=true; down[ID.avatar]=true; down[ID.bladestorm]=true; down[ID.odyns_fury]=true
+  for _, first in ipairs({ 'rampage', 'bloodthirst', 'raging_blow' }) do
+    local got = ahead(ID[first])
+    assert(not (first .. ', ' .. got):find('rampage, rampage', 1, true), 'no Rampage straight after Rampage: ' .. first .. ' -> ' .. got)
+    assert(not (first .. ', ' .. got):find('bloodthirst, bloodthirst', 1, true) and not got:find('^bloodthirst, bloodthirst'), 'Bloodthirst is on cooldown for the next two presses: ' .. first .. ' -> ' .. got)
+    n = n + 1; print('    ok: forecast after ' .. first .. ': ' .. got)
+  end
+  GetSpellBaseCooldown = baseWas; reload()
+end

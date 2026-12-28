@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbr",
   label: "Beast Mastery Hunter",
   short: "Beast Mastery",
-  build: "2026-12-28 #49",
+  build: "2026-12-28 #50",
   icon: "Interface\\Icons\\Ability_Druid_FerociousBite",
   power: { name: "focus", Name: "Focus", type: 2 },
   // Unused: the pet does the measuring (SPEC.pet), not a melee strike of mine.
@@ -121,6 +121,9 @@ const SPEC = {
   // Lists that are not part of the GCD rotation the addon recommends.
   // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
   // shows them small beside it.
+  // The two small icons beside the main one: what is likely to follow it. Barbed Shot and
+  // Kill Command are charges, which the forecast spends and refills on its own.
+  forecast: true,
   holdable: ['bestial_wrath'],
   skipLists: ['precombat', 'cds', 'trinkets'],
   // Non-rotational actions that may appear inside rotation lists.

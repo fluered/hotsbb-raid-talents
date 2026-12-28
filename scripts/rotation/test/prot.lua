@@ -54,3 +54,25 @@ if THANE then
   t0=now; cast('thunder_clap',true); now=t0+3.0
   expect('thunder_clap','sim','during Avatar, 3s after Thunder Clap: already back')
 end
+
+-- Forecast: Shield Slam and Thunder Clap do not come straight back off their cooldowns.
+do
+  local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and I.TokenFor(f[1]))..', '..tostring(f[2] and I.TokenFor(f[2])) end
+  local baseWas = GetSpellBaseCooldown
+  GetSpellBaseCooldown = function(id) if id == ID.shield_slam then return 9000 end if id == ID.thunder_clap then return 6000 end return 0 end
+  reload(); over={}; for k in pairs(down) do down[k]=nil end
+  for _, t in ipairs({'avatar','ravager','champions_spear','shield_charge','demoralizing_shout','demolish'}) do down[ID[t]]=true end
+  for _, pack in ipairs({ 1, 4 }) do
+    units = pack; melee = pack > 1 and {nameplate1=true,nameplate2=true,nameplate3=true} or {}
+    for _, first in ipairs({ 'shield_slam', 'thunder_clap', 'revenge' }) do
+      local got = ahead(ID[first])
+      for _, cd in ipairs({ 'shield_slam', 'thunder_clap' }) do
+        local seq = first .. ', ' .. got
+        local _, count = seq:gsub(cd, '')
+        assert(count <= 1, cd .. ' twice in three presses on ' .. pack .. ' target(s): ' .. seq)
+      end
+      n = n + 1; print('    ok: forecast on ' .. pack .. ' after ' .. first .. ': ' .. got)
+    end
+  end
+  units=1; melee={}; GetSpellBaseCooldown = baseWas; reload()
+end

@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-28 #41",
+  build: "2026-12-28 #42",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -110,6 +110,10 @@ const SPEC = {
   durations: {},
   // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
   // shows them small beside it.
+  // The two small icons beside the main one: what is likely to follow it.
+  forecast: true,
+  forecastHasted: ['bloodthirst', 'bloodbath', 'thunder_clap', 'thunder_blast'], // cooldowns that haste shortens
+  forecastOnly: { bladestorm: ['storm_bolt'] }, // all that can be pressed while it spins
   holdable: ['recklessness', 'avatar', 'bladestorm', 'odyns_fury'],
   rangeSpell: 23881, // Bloodthirst: an enemy in its range is in melee
   powerAnchors: [

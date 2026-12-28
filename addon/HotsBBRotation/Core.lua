@@ -31,7 +31,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Beast Mastery:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Beast Mastery 2026-12-28 #49"
+local BUILD = "Beast Mastery 2026-12-28 #50"
 
 local DEFAULTS = {
   enabled = true,
@@ -1810,19 +1810,49 @@ local function ForecastEnv(base, presses, ago, wait)
   end
   function env.glow(name) local lo, hi = glowAfter(name); return lo, hi end
 
-  function env.power()
-    local lo, hi = base.power()
+  -- What the presses so far have spent of the spec's power.
+  local function Spent()
     local spent = 0
     for _, t in ipairs(presses) do
       local id = rules.spells[t] and rules.spells[t][1]
       local ok, costs = pcall(C_Spell.GetSpellPowerCost, id)
+      local known = false
       for _, c in ipairs(ok and type(costs) == "table" and costs or {}) do
         local cost = plain(c.cost)
-        if plain(c.type) == RUNIC_POWER and type(cost) == "number" then spent = spent + cost end
+        if plain(c.type) == RUNIC_POWER and type(cost) == "number" then spent, known = spent + cost, true end
+      end
+      -- The client may hide the cost in combat: a spender the spec names (Rampage's 80
+      -- rage) still empties the bar, or the forecast offers it again and again.
+      if not known then
+        for _, anchor in ipairs(rules.powerAnchors or {}) do
+          if Contains(rules.spells[t] or {}, anchor.spell) and not anchor.onlyBelow then
+            spent = spent + (anchorCost[anchor.spell] or anchor.cost)
+            break
+          end
+        end
       end
     end
+    return spent
+  end
+
+  function env.power()
+    local lo, hi = base.power()
+    local spent = Spent()
     if spent > 0 then lo = math.max(0, lo - spent) end -- what comes in meanwhile is not known
     return lo, hi
+  end
+
+  -- A spender the spec names that the forecast has already pressed: offered again only if
+  -- what is certainly left still pays for it (no Rampage straight after Rampage on 80 rage).
+  -- A different spender is left to the game's reading: rage keeps coming in from swings.
+  local function Unaffordable(token)
+    if not pressedAgo(token) or Spent() <= 0 then return false end
+    for _, anchor in ipairs(rules.powerAnchors or {}) do
+      if Contains(rules.spells[token] or {}, anchor.spell) and not anchor.onlyBelow then
+        return (env.power()) < (anchorCost[anchor.spell] or anchor.cost)
+      end
+    end
+    return false
   end
 
   function env.cooldown(token)
@@ -1921,6 +1951,7 @@ local function ForecastEnv(base, presses, ago, wait)
         if used and hi == 0 and base.latchedUsable(token, name) ~= true then return false end
       end
     end
+    if Unaffordable(token) then return false end
     if base.castable(token) then return true end
     -- On cooldown now and back by then.
     local now = base.cooldown(token)
