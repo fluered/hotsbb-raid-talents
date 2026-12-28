@@ -44,9 +44,9 @@ HotsBBWWRules = {
     buffs = {
       zenith = { gain = { "zenith" }, duration = 15 },
       invoke_xuen_the_white_tiger = { gain = { "invoke_xuen_the_white_tiger" }, duration = 20 },
-      heart_of_the_jade_serpent = { gain = { "strike_of_the_windlord", "whirling_dragon_punch" }, duration = 8, talent = 443294 },
-      heart_of_the_jade_serpent_yulons_avatar = { gain = { "zenith" }, duration = 8, talent = 1262667 },
-      heart_of_the_jade_serpent_unity_within = { gain = {  }, duration = 8, talent = 443589, gainIds = { 443591 } },
+      heart_of_the_jade_serpent = { gain = { "strike_of_the_windlord", "whirling_dragon_punch" }, duration = 6, talent = 443294 },
+      heart_of_the_jade_serpent_yulons_avatar = { gain = { "zenith" }, duration = 4, talent = 1262667 },
+      heart_of_the_jade_serpent_unity_within = { gain = {  }, duration = 6, talent = 443589, gainIds = { 443591 }, pending = { cast = "celestial_conduit", seconds = 4 } },
     },
     glows = {
       combo_breaker = { spells = { 100784 }, max = 2 },

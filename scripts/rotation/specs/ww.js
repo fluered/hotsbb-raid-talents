@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbww",
   label: "Windwalker Monk",
   short: "Windwalker",
-  build: "2026-12-28 #4",
+  build: "2026-12-28 #5",
   icon: "Interface\\Icons\\Spell_Monk_WindWalker_Spec",
   power: {
     name: "energy",
@@ -75,12 +75,13 @@ const SPEC = {
   buffs: {
     zenith: { gain: ['zenith'], duration: 15 },
     invoke_xuen_the_white_tiger: { gain: ['invoke_xuen_the_white_tiger'], duration: 20 },
-    // Conduit of the Celestials: 8s after Strike of the Windlord and Whirling Dragon Punch,
-    // and (Yu'lon's Avatar) after Zenith.
-    heart_of_the_jade_serpent: { gain: ['strike_of_the_windlord', 'whirling_dragon_punch'], duration: 8, talent: 443294 },
-    heart_of_the_jade_serpent_yulons_avatar: { gain: ['zenith'], duration: 8, talent: 1262667 },
-    // Unity Within goes off when Celestial Conduit ends, and reports its own cast.
-    heart_of_the_jade_serpent_unity_within: { gain: [], gainIds: [443591], duration: 8, talent: 443589 },
+    // Conduit of the Celestials, lengths measured in the combat log: 6s after Strike of the
+    // Windlord and Whirling Dragon Punch, 4s (Yu'lon's Avatar) after Zenith.
+    heart_of_the_jade_serpent: { gain: ['strike_of_the_windlord', 'whirling_dragon_punch'], duration: 6, talent: 443294 },
+    heart_of_the_jade_serpent_yulons_avatar: { gain: ['zenith'], duration: 4, talent: 1262667 },
+    // Celestial Conduit gives Unity Within, which turns into 6s of Heart of the Jade Serpent
+    // at the next press, at a second press of the button (its own cast), or after 4s (hasted).
+    heart_of_the_jade_serpent_unity_within: { gain: [], gainIds: [443591], pending: { cast: 'celestial_conduit', seconds: 4 }, duration: 6, talent: 443589 },
   },
   glows: {
     // Blackout Kick! (free Blackout Kick) and Dance of Chi-Ji light their buttons; each holds two.

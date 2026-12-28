@@ -31,7 +31,7 @@ _G.HotsBBRotationSubRogue = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Sub Rogue:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsub why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Sub Rogue 2026-12-28 #4"
+local BUILD = "Sub Rogue 2026-12-28 #5"
 
 local DEFAULTS = {
   enabled = true,
@@ -64,6 +64,7 @@ local prevGcd = {}     -- most recent rotation casts, newest first
 local buffStacks = {}  -- [buff name] = stacks my own casts have built
 local counters = {}    -- [counter name] = { lo, hi, at }: a hidden stack count, as a range
 local buffStart = {}   -- [buff name] = GetTime() the cast-driven buff was applied
+local buffPending = {}  -- [buff] = when the cast that leads to it was made (see "pending")
 local lastError        -- text of the most recent evaluation error, shown by /hbsub why
 local retryAt = 0      -- after an error, show Blizzard's pick until this time, then try again
 local lastErrorPrint = 0
@@ -379,7 +380,7 @@ local function LoadSpec()
     local okR, errR = pcall(BuildReadouts)
     if not okR then readoutState.err = tostring(errR) end
   end
-  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffStacks); wipe(counters); wipe(onGCD)
+  wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffPending); wipe(buffStacks); wipe(counters); wipe(onGCD)
   lastPressAt = nil
   wipe(chargeCount)
   -- history and shownLog are kept: a loading screen must not empty the /hbsub why report.
@@ -563,7 +564,7 @@ local function OnPlayerCast(spellID)
   if not token then
     -- A cast that is no button of the rotation can still start a buff (Unity Within).
     for name, buff in pairs(rules.buffs) do
-      if id and Contains(buff.gainIds, id) then buffStart[name] = GetTime() end
+      if id and Contains(buff.gainIds, id) then buffStart[name] = GetTime(); buffPending[name] = nil end
     end
     -- Procs fire many of these; keep one line per spell, with a count.
     local count = 1
@@ -640,6 +641,12 @@ local function OnPlayerCast(spellID)
   for name, buff in pairs(rules.buffs) do
     local up = buffStart[name] and now - buffStart[name] < buff.duration
     if Contains(buff.lose, token) then buffStart[name], buffStacks[name], up = nil, nil, false end
+    -- A buff that starts when the one a cast gave is used up: by the next press, or by
+    -- itself a few seconds on (Unity Within after Celestial Conduit).
+    if buff.pending and (not buff.talent or HasTalent(buff.talent)) then
+      if token == buff.pending.cast then buffPending[name] = now
+      elseif buffPending[name] then buffStart[name], buffPending[name] = now, nil end
+    end
     if up and buff.extend and Contains(buff.extend.casts, token) then
       buffStart[name] = buffStart[name] + buff.extend.seconds
     end
@@ -1570,6 +1577,13 @@ local function ShowReadouts()
 end
 
 local function EvaluateOnce(wantTrace)
+  for name, at in pairs(buffPending) do
+    local pending = rules.buffs[name] and rules.buffs[name].pending
+    local haste = UnitSpellHaste and plain(UnitSpellHaste("player")) or 0
+    local wait = pending and pending.seconds / (1 + (type(haste) == "number" and haste or 0) / 100)
+    if not wait then buffPending[name] = nil
+    elseif GetTime() - at >= wait then buffStart[name], buffPending[name] = at + wait, nil end
+  end
   WatchLeaders()
   ShowReadouts()
   local blizzardID = BlizzardPick()

@@ -63,3 +63,13 @@ if not SP then
   assert(why():find('heart_of_the_jade_serpent_unity_within: [%d.]+s left'),'Unity Within cast starts its Heart of the Jade Serpent'); n=n+1
   over[ID.zenith]=nil
 end
+if not SP then
+  -- Celestial Conduit, then any press: Unity Within turns into Heart of the Jade Serpent at that press
+  now=now+20; I.OnPlayerCast(ID.celestial_conduit); now=now+0.8
+  assert(not why():find('heart_of_the_jade_serpent_unity_within: [%d.]+s left'),'not before the next press')
+  I.OnPlayerCast(ID.tiger_palm); now=now+1
+  assert(why():find('heart_of_the_jade_serpent_unity_within: 5.0s left'),'starts at the press after Celestial Conduit, 6s long'); n=n+1
+  -- no press: it starts by itself 4s after the cast
+  now=now+20; I.OnPlayerCast(ID.celestial_conduit); now=now+5; I.Evaluate(true)
+  assert(why():find('heart_of_the_jade_serpent_unity_within: 5.0s left'),'starts by itself after 4s'); n=n+1
+end

@@ -308,6 +308,7 @@ function emit(spec, lists, hash) {
     if (b.onTarget) f.push('onTarget = true');
     if (b.carry) f.push(`carry = ${b.carry}`);
     if (b.gainIds) f.push(`gainIds = { ${b.gainIds.join(', ')} }`);
+    if (b.pending) f.push(`pending = { cast = ${luaStr(b.pending.cast)}, seconds = ${b.pending.seconds} }`);
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
