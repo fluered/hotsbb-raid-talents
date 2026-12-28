@@ -31,7 +31,7 @@ _G.HotsBBRotationSubRogue = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Sub Rogue:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsub why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Sub Rogue 2026-12-28 #2"
+local BUILD = "Sub Rogue 2026-12-28 #3"
 
 local DEFAULTS = {
   enabled = true,
@@ -1025,7 +1025,7 @@ local function OverlayEvent(shown, ...)
     overlayNow[key] = overlayNow[key] or { where = {} }
     table.insert(overlayNow[key].where, parts[3] or "?")
     overlayNow[key].at = GetTime()
-  elseif id then overlayNow[key] = nil else wipe(overlayNow) end
+  else overlayNow[key] = nil end -- an "off" with no name is for some other mark: a named one gets its own "off"
   -- The game sends "off" in bursts with nothing attached: one line for a burst, and the "on"
   -- events are never pushed out by them.
   local last = overlayLog[1]

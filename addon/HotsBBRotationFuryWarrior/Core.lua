@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-28 #29"
+local BUILD = "Fury Warrior 2026-12-28 #30"
 
 local DEFAULTS = {
   enabled = true,
@@ -1025,7 +1025,7 @@ local function OverlayEvent(shown, ...)
     overlayNow[key] = overlayNow[key] or { where = {} }
     table.insert(overlayNow[key].where, parts[3] or "?")
     overlayNow[key].at = GetTime()
-  elseif id then overlayNow[key] = nil else wipe(overlayNow) end
+  else overlayNow[key] = nil end -- an "off" with no name is for some other mark: a named one gets its own "off"
   -- The game sends "off" in bursts with nothing attached: one line for a burst, and the "on"
   -- events are never pushed out by them.
   local last = overlayLog[1]

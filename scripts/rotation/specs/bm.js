@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbr",
   label: "Beast Mastery Hunter",
   short: "Beast Mastery",
-  build: "2026-12-28 #37",
+  build: "2026-12-28 #38",
   icon: "Interface\\Icons\\Ability_Druid_FerociousBite",
   power: { name: "focus", Name: "Focus", type: 2 },
   // Unused: the pet does the measuring (SPEC.pet), not a melee strike of mine.

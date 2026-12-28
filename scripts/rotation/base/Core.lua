@@ -1025,7 +1025,7 @@ local function OverlayEvent(shown, ...)
     overlayNow[key] = overlayNow[key] or { where = {} }
     table.insert(overlayNow[key].where, parts[3] or "?")
     overlayNow[key].at = GetTime()
-  elseif id then overlayNow[key] = nil else wipe(overlayNow) end
+  else overlayNow[key] = nil end -- an "off" with no name is for some other mark: a named one gets its own "off"
   -- The game sends "off" in bursts with nothing attached: one line for a burst, and the "on"
   -- events are never pushed out by them.
   local last = overlayLog[1]

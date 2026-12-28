@@ -33,6 +33,8 @@ if not DS then
   EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',1269163,656728,'TOP',1)
   expect('shadow_blades','sim','Ancient Arts mark showing, dance ready, full combo points: Shadow Blades')
   EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE')
+  expect('shadow_blades','sim','an unnamed "off" is some other mark: Ancient Arts still showing')
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE',1269163)
   id=I.Evaluate(true); assert(I.TokenFor(id)~='shadow_blades','mark gone: no Shadow Blades')
   print('    ok: Shadow Blades follows the Ancient Arts mark')
   down[ID.shadow_dance]=true; down[ID.shadow_blades]=true
