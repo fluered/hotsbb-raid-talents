@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbr",
   label: "Beast Mastery Hunter",
   short: "Beast Mastery",
-  build: "2026-12-28 #52",
+  build: "2026-12-28 #53",
   icon: "Interface\\Icons\\Ability_Druid_FerociousBite",
   power: { name: "focus", Name: "Focus", type: 2 },
   // Unused: the pet does the measuring (SPEC.pet), not a melee strike of mine.
@@ -95,7 +95,10 @@ const SPEC = {
   // Spells only some builds have. The client calls them usable even when not learned.
   learned: { wild_thrash: 1264359 },
   heroTrees: {},
-  glows: {},
+  // Pack Leader: the Kill Command button lights up while a Howl of the Pack Leader beast is
+  // ready (wyvern, boar or bear; the next Kill Command brings it). Seen in game 2026-12-28:
+  // each glow went out on the Kill Command press.
+  glows: { howl_ready: { spells: [34026], max: 1 } },
   counters: {},
   passiveWith: {},
   aliases: {},
@@ -109,10 +112,11 @@ const SPEC = {
     if (id === 'focus' || p[0] === 'focus') return ctx.unk();
     if (id === 'time_to_die.remains') return ['num', 9999];
     if (p[0] === 'fight_style') return ['num', 0];
-    // Kill Command uses up every summon that is ready (consume_howl_of_the_pack_leader in
-    // sc_hunter.cpp), so right after one there is none. With Stampede!, Bestial Wrath readies
-    // one at once. Otherwise the client does not say.
-    if (id === 'howl_summon.ready') return ['and', ['not', ['prev', 1, 'kill_command']], ['or', ['buff', 'howl_summon', 'up'], ctx.unk()]];
+    // A beast is ready while Kill Command glows. Kill Command uses up every summon that is
+    // ready (consume_howl_of_the_pack_leader in sc_hunter.cpp), so right after one there is
+    // none, whatever the glow has caught up with. With Stampede!, Bestial Wrath readies one
+    // at once.
+    if (id === 'howl_summon.ready') return ['and', ['not', ['prev', 1, 'kill_command']], ['or', ['ge', ['glow', 'howl_ready'], ['num', 1]], ['buff', 'howl_summon', 'up']]];
     if (p[0] === 'apex' && p.length === 2) {
       if (!ctx.spec.apex[p[1]]) throw new Error('Unknown apex rank "' + p[1] + '"');
       return ['talent', ctx.spec.apex[p[1]]];

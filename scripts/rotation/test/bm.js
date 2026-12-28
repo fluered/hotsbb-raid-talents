@@ -185,7 +185,12 @@ for _,n in ipairs({1,3}) do db.enemies=n; now=now+100; combat=false; I.LoadSpec(
  C_AssistedCombat={GetNextCastSpell=function() return kc end}
  local function setup(last) set(3,4,0); st[bw]={isActive=true,isOnGCD=false}; cdl[bw]=20; local s=I.State(); s.lastCast.bestial_wrath=now-10
   I.OnPlayerCast(last); s.buffStart.natures_ally=nil; s.buffStart.beast_cleave=now-3; cd() return name() end
- local a,sa=setup(wt); print(n,'after Wild Thrash:',a,sa); assert(a=='kill_command' and sa=='agree','Blizzard still settles it otherwise')
+ -- No Howl beast ready (Kill Command not glowing): the list itself decides, not Blizzard.
+ local a,sa=setup(wt); print(n,"after Wild Thrash, no beast ready:",a,sa); assert(sa=="sim" and a~="kill_command","no beast ready: the list decides")
+ -- A beast ready (Kill Command glowing): Kill Command brings it.
+ local o=C_SpellActivationOverlay.IsSpellOverlayed; C_SpellActivationOverlay.IsSpellOverlayed=function(id) return id==kc end; ev2(nil,"SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",kc)
+ local h,sh=setup(wt); print(n,"after Wild Thrash, beast ready:",h,sh); assert(h=="kill_command" and sh~="blizzard","a beast ready: Kill Command")
+ C_SpellActivationOverlay.IsSpellOverlayed=o; ev2(nil,"SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",kc)
  local b,sb=setup(kc); print(n,'after Kill Command:',b,sb); assert(b~='kill_command','not twice in a row') end
 db.enemies=5; set(3,4,0); st[bw]={isActive=true,isOnGCD=false}; cdl[bw]=20; I.OnPlayerCast(kc); I.State().buffStart.beast_cleave=now-3; cd(); print(5,'after Kill Command:',(name()))
 S('why'); assert(box.text:find('addon version: Beast Mastery 2026',1,true)); -- log: Beast Cleave ending, Wild Thrash 0.4s short of focus, Blizzard names a filler
@@ -246,6 +251,15 @@ local GI=C_Spell.GetSpellInfo; C_Spell.GetSpellInfo=function(id) if id==16827 th
 ev2(nil,'UNIT_PET','player'); local function cnt() S('why'); return tonumber(box.text:match('automatic count: (%d+)')) end
 assert(cnt()==3,'pack of 3 '..tostring(cnt())); reach={target=true,nameplate1=true}; now=now+5; local n5=cnt(); now=now+5; local n10=cnt(); print('count 5s after two drift away:',n5,' after 10s:',n10)
 assert(n5==3,'still a pack'); assert(n10==1,'forgotten in the end'); C_Spell.GetSpellInfo=GI; C_SpellBook=nil; inst=false
+-- Howl of the Pack Leader: a beast is ready while Kill Command glows, and the glow is read.
+do local o=C_SpellActivationOverlay.IsSpellOverlayed
+  C_SpellActivationOverlay.IsSpellOverlayed=function(id) return id==kc end
+  ev2(nil,"SPELL_ACTIVATION_OVERLAY_GLOW_SHOW",kc); S("why")
+  assert(box.text:find("howl_ready:[^\\n]*stacks 1 to 1"),"Kill Command glowing: a beast is ready :: "..tostring(box.text:match("howl_ready:[^\\n]*")))
+  C_SpellActivationOverlay.IsSpellOverlayed=o; ev2(nil,"SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",kc); S("why")
+  assert(box.text:find("howl_ready:[^\\n]*stacks 0 to 0"),"glow gone: no beast ready :: "..tostring(box.text:match("howl_ready:[^\\n]*")))
+  print("Howl of the Pack Leader read from the Kill Command glow")
+end
 -- Forecast: Barbed Shot and Kill Command charges are spent and not offered once gone
 do local function tk(id) for k,x in pairs(ids) do for _,i in ipairs(x) do if i==id then return k end end end end
   local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and tk(f[1]))..", "..tostring(f[2] and tk(f[2])) end
@@ -261,4 +275,4 @@ do local function tk(id) for k,x in pairs(ids) do for _,i in ipairs(x) do if i==
     assert(bsN<=c[2] and kcN<=c[1],"more presses than charges: "..seq)
   end
 end
-print('ALL PASS 21')`,'test');
+print('ALL PASS 22')`,'test');

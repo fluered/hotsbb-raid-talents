@@ -31,7 +31,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Beast Mastery:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Beast Mastery 2026-12-28 #52"
+local BUILD = "Beast Mastery 2026-12-28 #53"
 
 local DEFAULTS = {
   enabled = true,
