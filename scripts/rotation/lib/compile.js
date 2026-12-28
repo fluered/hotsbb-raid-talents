@@ -269,6 +269,7 @@ function emit(spec, lists, hash) {
   for (const [k, ids] of Object.entries(spec.spells)) out.push(`      ${luaKey(k)} = { ${ids.join(', ')} },`);
   out.push('    },');
   out.push(`    learned = { ${Object.entries(spec.learned).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
+  out.push(`    blizzardIgnore = { ${(spec.blizzardIgnore || []).map(id => `[${id}] = true`).join(', ')} },`);
   out.push(`    passiveWith = { ${Object.entries(spec.passiveWith).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
   out.push(`    cooldownModel = { ${Object.entries(spec.cooldownModel).map(([k, v]) => `${luaKey(k)} = { model = ${luaStr(v.model)}, base = ${v.base}${v.own ? ', own = true' : ''}${v.halfDuring ? `, halfDuring = ${luaStr(v.halfDuring)}` : ''}${v.min ? `, min = ${v.min}` : ''}${v.cut ? `, cut = { talent = ${v.cut.talent}, seconds = ${v.cut.seconds} }` : ''} }`).join(', ')} },`);
   if (!spec.rechargeCuts.length) out.push('    rechargeCuts = {},');
@@ -313,9 +314,10 @@ function emit(spec, lists, hash) {
     if (b.shownBy) f.push(`shownBy = ${luaStr(b.shownBy.glow)}, shownByTalent = ${b.shownBy.talent}, longest = ${b.shownBy.longest}`);
     if (b.onTarget) f.push('onTarget = true');
     if (b.carry) f.push(`carry = ${b.carry}`);
+    if (b.extendCrit) f.push(`extendCrit = ${b.extendCrit}`);
     if (b.gainIds) f.push(`gainIds = { ${b.gainIds.join(', ')} }`);
     if (b.pending) f.push(`pending = { cast = ${luaStr(b.pending.cast)}, seconds = ${b.pending.seconds} }`);
-    if (b.extend) f.push(`extend = { ${b.extend.map(e => `{ casts = { ${e.casts.map(luaStr).join(', ')} }, seconds = ${e.seconds} }`).join(', ')} }`);
+    if (b.extend) f.push(`extend = { ${b.extend.map(e => `{ casts = { ${e.casts.map(luaStr).join(', ')} }, seconds = ${e.seconds}${e.starts ? ', starts = true' : ''} }`).join(', ')} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
   out.push('    },');

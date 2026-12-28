@@ -26,6 +26,7 @@ HotsBBProtWarRules = {
       shattering_throw = { 64382 },
     },
     learned = { thunder_clap = 6343, thunder_blast = 435607, revenge = 6572, demoralizing_shout = 1160, avatar = 107574, ravager = 228920, shield_charge = 385952, champions_spear = 376079, champions_leap = 376079, demolish = 436358, wrecking_throw = 384110, shattering_throw = 64382 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { shield_slam = { model = "hasted", base = 9 }, thunder_clap = { model = "hasted", base = 6, halfDuring = "avatar" }, thunder_blast = { model = "hasted", base = 6, halfDuring = "avatar" } },
     rechargeCuts = {},

@@ -17,6 +17,7 @@ HotsBBSurvHuntRules = {
       moonlight_chakram = { 1264949 },
     },
     learned = { takedown = 1250646, boomstick = 1261193, wildfire_bomb = 259495, moonlight_chakram = 1264902 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { takedown = { model = "fixed", base = 90 } },
     rechargeCuts = {},

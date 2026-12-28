@@ -16,7 +16,7 @@ const ADDON = {
   slash: "hbaug",
   label: "Augmentation Evoker",
   short: "Augmentation",
-  build: "2026-12-28 #2",
+  build: "2026-12-28 #3",
   icon: "Interface\\Icons\\ClassIcon_Evoker_Augmentation",
   power: { name: "mana", Name: "Mana", type: 0 },
   rangeExtra: [],
@@ -32,6 +32,8 @@ const SPEC = {
   resource: { type: 19, name: 'essence' },
   // Spells here have cast times: one being cast counts as pressed.
   casts: true,
+  // Blizzard's suggestion keeps asking for these upkeep buffs; they are the player's call.
+  blizzardIgnore: [360827, 364342, 369459], // Blistering Scales, Blessing of the Bronze, Source of Magic
   apl: path.join(__dirname, '..', 'evoker_augmentation.simc'),
   url: 'https://raw.githubusercontent.com/simulationcraft/simc/midnight/ActionPriorityLists/default/evoker_augmentation.simc',
   spells: {
@@ -65,11 +67,15 @@ const SPEC = {
     // Sands of Time: Eruption adds 1 second, an empowered spell 2, a breath 5. A critical
     // hit adds half as much again, which I cannot see: the buff may outlast my timer a little.
     ebon_might_self: {
-      gain: ['ebon_might'], duration: 10,
+      // Cast again while it is up, it keeps up to 3 seconds of what was left. A critical
+      // strike makes an extension half as long again.
+      gain: ['ebon_might'], duration: 10, carry: 3, extendCrit: 0.5,
       extend: [
         { casts: ['eruption'], seconds: 1 },
         { casts: ['fire_breath', 'upheaval'], seconds: 2 },
-        { casts: ['breath_of_eons', 'deep_breath'], seconds: 5 },
+        // Breath of Eons with no Ebon Might up puts a 5 second one up.
+        { casts: ['breath_of_eons'], seconds: 5, starts: true },
+        { casts: ['deep_breath'], seconds: 5 },
       ],
     },
     // Until the next empowered spell.

@@ -25,6 +25,7 @@ HotsBBFuryWarRules = {
       storm_bolt = { 107570 },
     },
     learned = { rampage = 184367, bloodthirst = 23881, raging_blow = 85288, bloodbath = 396749, crushing_blow = 396749, odyns_fury = 385059, recklessness = 1719, avatar = 107574, bladestorm = 227847, thunder_clap = 6343, thunder_blast = 435607, storm_bolt = 107570 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = {  },
     rechargeCuts = {},

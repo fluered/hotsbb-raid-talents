@@ -28,6 +28,7 @@ HotsBBArmsWarRules = {
       storm_bolt = { 107570 },
     },
     learned = { mortal_strike = 12294, overpower = 7384, colossus_smash = 167105, cleave = 845, rend = 772, avatar = 107574, ravager = 228920, bladestorm = 227847, champions_spear = 376079, demolish = 436358, wrecking_throw = 384110, storm_bolt = 107570 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { colossus_smash = { model = "cast", base = 45, min = 20 }, mortal_strike = { model = "hasted", base = 6 } },
     rechargeCuts = {},

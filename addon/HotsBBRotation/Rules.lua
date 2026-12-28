@@ -19,6 +19,7 @@ HotsBBRotationRules = {
       wailing_arrow = { 392060 },
     },
     learned = { wild_thrash = 1264359 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { bestial_wrath = { model = "fixed", base = 90, cut = { talent = 231548, seconds = 60 } }, wild_thrash = { model = "fixed", base = 8 } },
     rechargeCuts = {

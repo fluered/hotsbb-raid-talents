@@ -26,6 +26,7 @@ HotsBBHavocRules = {
       fel_rush = { 195072 },
     },
     learned = { eye_beam = 198013, essence_break = 258860, the_hunt = 370965, vengeful_retreat = 198793, felblade = 232893, reavers_glaive = 442290, abyssal_gaze = 452415 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { eye_beam = { model = "cast", base = 30 }, metamorphosis = { model = "cast", base = 120 }, blade_dance = { model = "hasted", base = 15 }, death_sweep = { model = "hasted", base = 9 } },
     rechargeCuts = {},

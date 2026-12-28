@@ -25,6 +25,7 @@ HotsBBSubRules = {
       goremaws_bite = { 426591 },
     },
     learned = { gloomblade = 200758, secret_technique = 280719, shadow_blades = 121471, goremaws_bite = 426591, black_powder = 319175, shadow_dance = 185313, coup_de_grace = 441146 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { shadow_blades = { model = "cast", base = 90 }, goremaws_bite = { model = "cast", base = 45 }, secret_technique = { model = "cast", base = 25 } },
     rechargeCuts = {},

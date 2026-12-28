@@ -103,3 +103,25 @@ do
   assert(I.TokenFor(431443) == "living_flame", "Chrono Flames counts as Living Flame")
   print("    ok: Chrono Flames is Living Flame")
 end
+
+-- ── Ebon Might's length, as the combat log of the second session had it ──
+do
+  reload(); now = now + 100
+  local function left() return tonumber(why():match("ebon_might_self: ([%d.]+)s left")) or 0 end
+  GetSpellCritChance = function() return 30 end
+  cast("breath_of_eons", 120)
+  assert(math.abs(left() - 3.8) < 0.2, "Breath of Eons with no Ebon Might up starts a 5 second one, got " .. left())
+  now = now + 2.4
+  cast("ebon_might", 30)
+  assert(math.abs(left() - 10.2) < 0.2, "Ebon Might cast again keeps what was left (1.4s here), got " .. left())
+  cast("eruption", 0)
+  assert(math.abs(left() - 10.15) < 0.2, "Eruption adds 1 second, 1.15 on average with 30% crit, got " .. left())
+  GetSpellCritChance = nil
+  print("    ok: Ebon Might's timer follows the game (start from the breath, kept time, crit extensions)")
+  -- Blizzard asking for an upkeep buff does not take the icon.
+  blizz = 360827
+  local tok = I.TokenFor((I.Evaluate(true)))
+  assert(tok, "Blistering Scales suggested: the rotation stays on the icon")
+  blizz = nil
+  print("    ok: a Blistering Scales suggestion leaves " .. tostring(tok) .. " on the icon")
+end

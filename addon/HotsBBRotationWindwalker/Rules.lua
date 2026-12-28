@@ -27,6 +27,7 @@ HotsBBWWRules = {
       celestial_conduit = { 443028 },
     },
     learned = { whirling_dragon_punch = 152175, strike_of_the_windlord = 392983, slicing_winds = 1217413, zenith = 1249625, zenith_stomp = 1272694, invoke_xuen_the_white_tiger = 123904, celestial_conduit = 1248989, rushing_wind_kick = 1250566, fists_of_fury = 113656, rising_sun_kick = 107428 },
+    blizzardIgnore = {  },
     passiveWith = {  },
     cooldownModel = { invoke_xuen_the_white_tiger = { model = "cast", base = 120 }, celestial_conduit = { model = "cast", base = 90 } },
     rechargeCuts = {},

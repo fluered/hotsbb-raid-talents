@@ -23,6 +23,7 @@ HotsBBAugRules = {
       azure_strike = { 362969 },
     },
     learned = { breath_of_eons = 403631, time_skip = 404977, tip_the_scales = 370553, upheaval = 396286, prescience = 409311, ebon_might = 395152 },
+    blizzardIgnore = { [360827] = true, [364342] = true, [369459] = true },
     passiveWith = { deep_breath = 403631 },
     cooldownModel = { breath_of_eons = { model = "fixed", base = 120 }, tip_the_scales = { model = "fixed", base = 120 } },
     rechargeCuts = {},
@@ -39,7 +40,7 @@ HotsBBAugRules = {
     counters = {
     },
     buffs = {
-      ebon_might_self = { gain = { "ebon_might" }, duration = 10, extend = { { casts = { "eruption" }, seconds = 1 }, { casts = { "fire_breath", "upheaval" }, seconds = 2 }, { casts = { "breath_of_eons", "deep_breath" }, seconds = 5 } } },
+      ebon_might_self = { gain = { "ebon_might" }, duration = 10, carry = 3, extendCrit = 0.5, extend = { { casts = { "eruption" }, seconds = 1 }, { casts = { "fire_breath", "upheaval" }, seconds = 2 }, { casts = { "breath_of_eons" }, seconds = 5, starts = true }, { casts = { "deep_breath" }, seconds = 5 } } },
       tip_the_scales = { gain = { "tip_the_scales" }, duration = 600, lose = { "fire_breath", "upheaval" } },
       leaping_flames = { gain = { "fire_breath" }, duration = 30, lose = { "living_flame" }, talent = 369939 },
     },

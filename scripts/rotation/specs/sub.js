@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsub",
   label: "Subtlety Rogue",
   short: "Sub Rogue",
-  build: "2026-12-28 #12",
+  build: "2026-12-28 #13",
   icon: "Interface\\Icons\\Ability_Stealth",
   power: {
     name: "energy",

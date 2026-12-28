@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-28 #39"
+local BUILD = "Fury Warrior 2026-12-28 #40"
 
 local DEFAULTS = {
   enabled = true,
@@ -55,6 +55,21 @@ local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, meas
 local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
 local castBegan = {} -- the cast in progress or just finished: .token, .at, .ends, .shown (the icon when it began), .open, .empower, .guid
+-- Spell crit chance as a fraction, from the last time the game let it be read.
+local critSeen = 0.3
+local function CritChance()
+  pcall(function()
+    local v = plain(GetSpellCritChance and GetSpellCritChance(3) or GetCritChance and GetCritChance())
+    if type(v) == "number" and v > 0 then critSeen = math.min(1, v / 100) end
+  end)
+  return critSeen
+end
+-- How much longer a cast makes a running buff. A critical strike makes some extensions
+-- longer (Ebon Might: half as long again); which casts crit is not something the addon
+-- sees, so the average is used.
+local function ExtendSeconds(buff, more)
+  return more.seconds * (1 + (buff.extendCrit or 0) * CritChance())
+end
 local afterEmpower = {} -- [token] = what the icon showed would follow that empowered spell, worked out before it was held
 local history = {}     -- my recent rotation casts for /hbfu why, newest first
 local frame            -- the icon
@@ -655,8 +670,12 @@ local function OnPlayerCast(spellID)
       elseif buffPending[name] then buffStart[name], buffPending[name] = now, nil end
     end
     -- Casts that make a running buff last longer (Ebon Might).
-    for _, more in ipairs(up and buff.extend or {}) do
-      if Contains(more.casts, token) then buffStart[name] = buffStart[name] + more.seconds end
+    for _, more in ipairs(buff.extend or {}) do
+      if Contains(more.casts, token) and (not buff.talent or HasTalent(buff.talent)) then
+        if up then buffStart[name] = buffStart[name] + ExtendSeconds(buff, more)
+        -- A cast that puts a short one up when there is none (Breath of Eons).
+        elseif more.starts then buffStart[name], up = now - (buff.duration - more.seconds), true end
+      end
     end
     if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
       buffStacks[name] = math.min(buff.maxStacks or 1, (up and buffStacks[name] or 0) + 1)
@@ -1614,6 +1633,8 @@ local function EvaluateOnce(wantTrace)
   local blizzardToken = TokenFor(blizzardID)
   -- Blizzard is asking for something outside the rotation (Call Pet, Revive Pet…): the
   -- priority list has no opinion on that and nothing in it would work anyway.
+  -- A buff to keep on someone (Blistering Scales) is not a reason to stop the rotation.
+  if blizzardID and rules.blizzardIgnore and rules.blizzardIgnore[blizzardID] then blizzardID = nil end
   if blizzardID and not blizzardToken then return blizzardID, "blizzard", nil, blizzardID end
   -- Blizzard asking for the spell that puts a debuff up (Rend) means it is not on this
   -- target, whatever my timer says: a missed hit or a new target is not something I see.
@@ -1737,7 +1758,7 @@ local function ForecastEnv(base, presses, ago, wait)
     lo, hi = math.max(0, lo - ahead - wait), math.max(0, hi - ahead - wait)
     for i, t in ipairs(presses) do
       for _, more in ipairs(hi > 0 and buff.extend or {}) do
-        if Contains(more.casts, t) then lo, hi = lo + more.seconds, hi + more.seconds end
+        if Contains(more.casts, t) then local x = ExtendSeconds(buff, more); lo, hi = lo + x, hi + x end
       end
       if Contains(buff.lose, t) then lo, hi = 0, 0 end
       if Contains(buff.gain, t) then
