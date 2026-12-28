@@ -110,3 +110,22 @@ do
   end
   GetSpellBaseCooldown = baseWas; reload()
 end
+
+-- Bladestorm spinning: the game calls the buttons unusable and Blizzard asks for Whirlwind,
+-- which cannot be pressed. The icon shows what comes when the spin ends instead.
+if not THANE then
+  reload(); over={}; for k in pairs(down) do down[k]=nil end; for k in pairs(glow) do glow[k]=nil end
+  units=5; melee={nameplate1=true,nameplate2=true,nameplate3=true,nameplate4=true}
+  down[ID.recklessness]=true; down[ID.avatar]=true; down[ID.odyns_fury]=true
+  usable[ID.rampage]='short'; usable[ID.execute]=false
+  I.Evaluate(true) -- the buttons as they are before the spin
+  I.OnPlayerCast(ID.bladestorm); down[ID.bladestorm]=true; now=now+1.2
+  local saved={}
+  for _, ids in pairs(I.State().rules.spells) do for _, id in ipairs(ids) do saved[id]=usable[id]; usable[id]=false end end
+  blizz=ID.whirlwind -- everything reads unusable while it spins, as in the game
+  local id, source = I.Evaluate(true)
+  local tok = id and I.TokenFor(id)
+  assert(source == 'sim' and tok ~= 'bladestorm' and tok ~= 'rampage', 'during the spin the icon shows what follows it, got ' .. tostring(tok) .. ' (' .. tostring(source) .. ')')
+  n = n + 1; print('    ok: Bladestorm spinning: the icon shows ' .. tostring(tok) .. ' for when it ends')
+  for id2, v in pairs(saved) do usable[id2]=v end; blizz=nil; units=1; melee={}; reload()
+end

@@ -31,7 +31,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-28 #40"
+local BUILD = "Prot Warrior 2026-12-28 #41"
 
 local DEFAULTS = {
   enabled = true,
@@ -772,6 +772,10 @@ end
 -- Charges the client hides are estimated (estimated = true). One due within QUEUE_SLACK of
 -- the press counts as ready: the game queues a press made that early.
 local usableLatch = {}
+-- [token] = true / "short" / false: what the game said of each button the last time no
+-- button-locking buff (rules.forecastOnly: Bladestorm) was up. While one spins, the game
+-- calls nearly everything unusable, which says nothing about the moment it ends.
+local usableBefore = {}
 local QUEUE_SLACK = 0.1
 local function ExactCooldown(token, id)
   local depleted, recharging, maxCharges = ReadCooldown(id)
@@ -1626,7 +1630,7 @@ end
 
 -- A spell with a cast time is as good as pressed while it is being cast: the icon shows
 -- what follows it, read as of the end of the cast (see WrapForCast, after ForecastEnv).
-local WrapForCast, CastingNow, AfterEmpower
+local WrapForCast, CastingNow, AfterEmpower, AfterLock
 local function Env(blizzardToken, ending)
   local env = BuildEnv(blizzardToken, ending)
   return WrapForCast and WrapForCast(env) or env
@@ -1667,6 +1671,12 @@ local function EvaluateOnce(wantTrace)
   if not result then
     result, trace = Engine.Recommend(rules, Env(blizzardToken), { trace = wantTrace })
   end
+  -- While a spin locks the buttons (Bladestorm) the game calls nearly everything unusable
+  -- and Blizzard's pick is something that cannot be pressed: show what comes when it ends.
+  if rules.forecastOnly and not (result and result.source == "sim") then
+    local after, afterTrace = AfterLock(wantTrace)
+    if after then result, trace = after, afterTrace end
+  end
   -- In the last quarter GCD of the atNextPress buff the list presses nothing and waits for
   -- the spell that renews it. Show what it is waiting for; pressing that little early sims
   -- about the same.
@@ -1688,6 +1698,21 @@ end
 -- without it, and the cooldown goes in the small icon instead (savedShown).
 local function Evaluate(wantTrace)
   savedSkip, savedShown = false, nil
+  if rules and rules.forecastOnly then
+    local locked = false
+    for name in pairs(rules.forecastOnly) do
+      local buff, start = rules.buffs[name], buffStart[name]
+      if buff and start and GetTime() - start < buff.duration then locked = true end
+    end
+    if not locked then
+      for token, ids in pairs(rules.spells) do
+        local usable, short = C_Spell.IsSpellUsable(LiveIds(token)[1] or ids[1])
+        usable, short = plain(usable), plain(short)
+        if usable == true then usableBefore[token] = true
+        elseif usable == false then usableBefore[token] = short == true and "short" or false end
+      end
+    end
+  end
   -- While an empowered spell is being held the game calls everything else unusable, so
   -- nothing read now says what comes next: show what was worked out before the hold.
   if rules and rules.casts then
@@ -1952,6 +1977,17 @@ local function ForecastEnv(base, presses, ago, wait)
       end
     end
     if Unaffordable(token) then return false end
+    -- Locked now (Bladestorm), free by then: judge by the buttons as they were before the
+    -- lock and by the cooldowns, not by the game's "unusable" while it spins.
+    for name in pairs(rules.forecastOnly or {}) do
+      if usableBefore[token] ~= nil and base.buffRemains(name) > 0 and env.buffRemains(name) <= 0 then
+        if usableBefore[token] ~= true then return false end
+        local talent = rules.learned[token]
+        if talent and not HasTalent(talent) then return false end
+        local cdThen = env.cooldown(token)
+        return not (cdThen and cdThen.depleted)
+      end
+    end
     if base.castable(token) then return true end
     -- On cooldown now and back by then.
     local now = base.cooldown(token)
@@ -1964,6 +2000,20 @@ local function ForecastEnv(base, presses, ago, wait)
   end
 
   return env
+end
+
+-- What the list asks for the moment a button-locking buff (rules.forecastOnly) ends, or
+-- nil when none is up or the list is not sure then either.
+AfterLock = function(wantTrace)
+  local base = BuildEnv(nil)
+  local left = 0
+  for name in pairs(rules.forecastOnly) do left = math.max(left, (base.buffRemains(name))) end
+  if left <= 0 then return nil end
+  local wait = plain((GCDLeft())) or 0
+  local fenv = ForecastEnv(base, {}, { math.max(0, left - wait) }, wait)
+  local result, trace = Engine.Recommend(rules, fenv, { trace = wantTrace })
+  if result and result.source == "sim" and rules.spells[result.spell] then return result, trace end
+  return nil
 end
 
 -- The spell being cast (or held, for an empowered one) and how long until it lands. Nil
@@ -2928,12 +2978,12 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     SnapshotPower()
     Refresh()
   elseif event == "PLAYER_TARGET_CHANGED" then
-    wipe(usableLatch)
+    wipe(usableLatch); wipe(usableBefore)
   elseif event == "PLAYER_REGEN_ENABLED" then
     wipe(prevGcd)
     wipe(saved)
     passed.token, passed.presses = nil, 0
-    wipe(usableLatch)
+    wipe(usableLatch); wipe(usableBefore)
     -- Timers for my debuffs on a target: the fight is over, so the next target has none.
     for name, buff in pairs(rules and rules.buffs or {}) do
       if buff.onTarget then buffStart[name], buffStacks[name] = nil, nil end
