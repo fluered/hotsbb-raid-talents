@@ -129,3 +129,13 @@ if not THANE then
   n = n + 1; print('    ok: Bladestorm spinning: the icon shows ' .. tostring(tok) .. ' for when it ends')
   for id2, v in pairs(saved) do usable[id2]=v end; blizz=nil; units=1; melee={}; reload()
 end
+
+-- The report lists button swaps and glows by spell, for reading buffs not followed yet.
+do
+  over[ID.raging_blow]=ID.crushing_blow; I.Evaluate(true); over[ID.raging_blow]=nil; I.Evaluate(true)
+  EV(nil, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", 999001)
+  local t = why()
+  assert(t:find("Spell85288 button turned into Spell335097 %(335097%): %d+ on, %d+ off"), "button swap listed: " .. tostring(t:match("What the game showed[^\n]*\n[^\n]*\n[^\n]*")))
+  assert(t:find("Spell999001 (999001) glowed: 1 on, 0 off", 1, true), "glow listed")
+  n = n + 1; print("    ok: the report lists button swaps and glows")
+end

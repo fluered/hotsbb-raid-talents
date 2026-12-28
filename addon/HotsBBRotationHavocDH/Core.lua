@@ -31,7 +31,7 @@ _G.HotsBBRotationHavocDH = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Havoc DH:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbh why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Havoc DH 2026-12-28 #43"
+local BUILD = "Havoc DH 2026-12-28 #44"
 
 local DEFAULTS = {
   enabled = true,
@@ -1101,6 +1101,15 @@ local function OverlayEvent(shown, ...)
   RecLine("overlay %s", text)
 end
 local glowEvents = 0     -- glow events seen this session (0 = the events may not reach addons)
+-- Every button glow and every rotation button turning into another spell this session, by
+-- spell: what a buff the addon does not read yet shows of itself (/hbh why lists them).
+local seenGlows, seenTurns, lastTurn = {}, {}, {}
+local function NoteSeen(list, key, name, on)
+  local e = list[key] or { name = name, on = 0, off = 0 }
+  list[key] = e
+  if on then e.on = e.on + 1 else e.off = e.off + 1 end
+  e.at = GetTime()
+end
 local powerMaxSnap -- fury cap, read out of combat
 local RUNIC_POWER = 17 -- fury
 
@@ -1698,6 +1707,17 @@ end
 -- without it, and the cooldown goes in the small icon instead (savedShown).
 local function Evaluate(wantTrace)
   savedSkip, savedShown = false, nil
+  if rules and C_Spell.GetOverrideSpell then
+    for _, ids in pairs(rules.spells) do
+      local base = ids[1]
+      local now = plain(C_Spell.GetOverrideSpell(base))
+      if now and now ~= (lastTurn[base] or base) then
+        if now ~= base then NoteSeen(seenTurns, base .. ">" .. now, (SpellName(base) or base) .. " button turned into " .. (SpellName(now) or "?") .. " (" .. now .. ")", true)
+        else NoteSeen(seenTurns, base .. ">" .. lastTurn[base], (SpellName(base) or base) .. " button turned into " .. (SpellName(lastTurn[base]) or "?") .. " (" .. lastTurn[base] .. ")", false) end
+      end
+      lastTurn[base] = now
+    end
+  end
   if rules and rules.forecastOnly then
     local locked = false
     for name in pairs(rules.forecastOnly) do
@@ -2732,6 +2752,17 @@ local function BuildWhy()
     Add(("  %.1fs ago  %s (%s)%s"):format(now - u.at, u.name or "name hidden", u.id and tostring(u.id) or "id hidden by the game", (u.count or 1) > 1 and (", " .. u.count .. " times") or ""))
   end
   Add("")
+  Add("What the game showed this session (button glows; buttons turning into another spell):")
+  local shownAny = false
+  for _, pair in ipairs({ { seenGlows, "glowed" }, { seenTurns, "" } }) do
+    for key, e in pairs(pair[1]) do
+      shownAny = true
+      local label = pair[2] == "glowed" and (("%s (%s) glowed"):format(e.name or "name hidden", tostring(key))) or e.name
+      Add(("  %s: %d on, %d off, last %.1fs ago"):format(label, e.on, e.off, now - e.at))
+    end
+  end
+  if not shownAny then Add("  nothing") end
+  Add("")
   Add("Buffs:")
   for _, name in ipairs(SortedKeys(rules.buffs)) do
     local buff = rules.buffs[name]
@@ -2922,6 +2953,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     local id = plain(arg1)
     if id then
       glowEvents = glowEvents + 1
+      NoteSeen(seenGlows, id, SpellName(id), event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
       glowSeen[id] = event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or nil
       glowNow[id] = glowSeen[id]
       glowLastOn[id] = GetTime()
