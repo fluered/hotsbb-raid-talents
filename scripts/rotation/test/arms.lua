@@ -6,11 +6,17 @@ usable[ID.execute]=false; usable[281000]=false; usable[ID.storm_bolt]=false; usa
 usable[ID.cleave]=false; usable[ID.ravager]=false; usable[ID.champions_spear]=false
 if SLAYER then usable[ID.demolish]=false else usable[ID.bladestorm]=false end
 local t=why(); assert(t:find('Arms Warrior reads',1,true) and t:find('rage:',1,true),'report'); assert(t:find('stack readout sudden_death',1,true) and t:find('stack readout opportunist',1,true),'readouts reported: '..t)
+GetSpellBaseCooldown=function(id) return ({[107574]=90000,[227847]=90000,[260708]=30000,[12294]=6000,[7384]=6000})[id] or 0 end
+local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and I.TokenFor(f[1]))..', '..tostring(f[2] and I.TokenFor(f[2])) end
 if SLAYER then
+  -- the forecast: what follows the icon's spell if nothing unexpected happens
+  local got=ahead(ID.rend); assert(got=='colossus_smash, avatar','after Rend the forecast is Colossus Smash, Avatar: got '..got); n=n+1
   expect('rend','sim','pull: Rend first'); cast('rend')
   expect('colossus_smash','sim','Colossus Smash'); cast('colossus_smash',true)
   expect('avatar','sim','Avatar with Colossus Smash up'); cast('avatar',true)
   expect('bladestorm','sim','Bladestorm in Colossus Smash'); cast('bladestorm',true)
+  got=ahead(ID.mortal_strike); assert(got=='overpower, slam','after Mortal Strike the forecast is Overpower, Slam: got '..got); n=n+1
+  assert(why():find('likely next: ',1,true),'forecast in the report')
   expect('mortal_strike','sim','Mortal Strike'); cast('mortal_strike',true)
   expect('overpower','sim','Overpower'); cast('overpower',true)
   expect('slam','sim','filler: Slam')

@@ -41,6 +41,8 @@ HotsBBArmsWarRules = {
     aliases = {  },
     noWait = {  },
     usableDuring = {  },
+    forecast = true,
+    channels = { bladestorm = 4 },
     autoCast = { mortal_strike = { after = "bladestorm", seconds = 6, hasted = true } },
     altSpell = {  },
     counters = {

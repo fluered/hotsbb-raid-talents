@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-28 #32"
+local BUILD = "Fury Warrior 2026-12-28 #33"
 
 local DEFAULTS = {
   enabled = true,
@@ -1645,6 +1645,206 @@ local function Evaluate(wantTrace)
   return id, source, line, blizzardID, trace
 end
 
+-- ── Forecast ─────────────────────────────────────────────────────────
+-- The two presses after the one on the icon, if nothing unexpected happens. The list is
+-- read again as if the icon's spell had just been pressed: it is on cooldown, a GCD has
+-- gone by, the buffs and counts it gives or uses up have changed. A proc in between is
+-- not something that can be foreseen, so these are a forecast and drawn smaller.
+local forecastText, forecastError
+
+local function ForecastCooldown(token)
+  local id = rules.spells[token] and rules.spells[token][1]
+  local model = rules.cooldownModel[token]
+  if model then
+    if model.model == "hasted" then return model.base * (gcdLength or gcdMax) / 1.5 end
+    return model.min or model.base
+  end
+  local ok, ms = pcall(function() return GetSpellBaseCooldown and plain((GetSpellBaseCooldown(id))) end)
+  if ok and type(ms) == "number" and ms > 0 then return ms / 1000 end
+  local snap = snapshot[token]
+  return snap and snap.duration or 0
+end
+
+-- presses: the tokens pressed between now and the moment asked about, in order.
+-- ago[i]: how long before that moment press i was made.
+local function ForecastEnv(base, presses, ago)
+  local n, ahead = #presses, ago[1]
+  local env = setmetatable({}, { __index = base })
+
+  -- A button and the spell it turns into share one cooldown.
+  local function pressedAgo(token)
+    local best
+    for i, t in ipairs(presses) do
+      local same = t == token
+      for b, turned in pairs(rules.hiddenBy or {}) do
+        if (b == token and turned == t) or (turned == token and b == t) then same = true end
+      end
+      if same then best = ago[i] end
+    end
+    return best
+  end
+
+  function env.prevGcd(k)
+    if k <= n then return presses[n - k + 1] end
+    return base.prevGcd(k - n)
+  end
+
+  function env.buffRemains(name)
+    local buff = rules.buffs[name]
+    if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
+    local lo, hi = base.buffRemains(name)
+    lo, hi = math.max(0, lo - ahead), math.max(0, hi - ahead)
+    for i, t in ipairs(presses) do
+      if Contains(buff.lose, t) then lo, hi = 0, 0 end
+      if Contains(buff.gain, t) then
+        local left = math.max(0, buff.duration - ago[i])
+        lo, hi = math.max(lo, left), math.max(hi, left)
+      end
+    end
+    return lo, hi
+  end
+
+  function env.buffStacks(name)
+    local lo, hi = env.buffRemains(name)
+    if hi <= 0 then return 0, 0 end
+    local a, b = base.buffStacks(name)
+    if lo > 0 then return math.max(a, 1), math.max(b, 1) end
+    return a, math.max(b, 1)
+  end
+
+  -- A proc is used up by the spell that spends it.
+  local function glowAfter(name)
+    local lo, hi = base.glow(name)
+    local glow = rules.glows and rules.glows[name]
+    if not glow then return lo, hi, false end
+    local used = false
+    for _, t in ipairs(presses) do
+      local uses = glow.spender == t or (rules.needs and rules.needs[t] and rules.needs[t].glow == name)
+      if not uses then
+        for _, id in ipairs(rules.spells[t] or {}) do
+          if Contains(glow.spells, id) then uses = true end
+        end
+      end
+      if uses then lo, hi, used = math.max(0, lo - 1), math.max(0, hi - 1), true end
+    end
+    return lo, hi, used
+  end
+  function env.glow(name) local lo, hi = glowAfter(name); return lo, hi end
+
+  function env.power()
+    local lo, hi = base.power()
+    local spent = 0
+    for _, t in ipairs(presses) do
+      local id = rules.spells[t] and rules.spells[t][1]
+      local ok, costs = pcall(C_Spell.GetSpellPowerCost, id)
+      for _, c in ipairs(ok and type(costs) == "table" and costs or {}) do
+        local cost = plain(c.cost)
+        if plain(c.type) == RUNIC_POWER and type(cost) == "number" then spent = spent + cost end
+      end
+    end
+    if spent > 0 then lo = math.max(0, lo - spent) end -- what comes in meanwhile is not known
+    return lo, hi
+  end
+
+  function env.cooldown(token)
+    local cd = base.cooldown(token)
+    if not cd then return nil end
+    local out = {}
+    for k, v in pairs(cd) do out[k] = v end
+    local pressed = pressedAgo(token)
+    if pressed then
+      local length = ForecastCooldown(token)
+      out.sinceCast = pressed
+      if (cd.maxCharges or 1) > 1 and cd.charges and cd.charges >= 2 then
+        out.charges, out.depleted, out.recharging = cd.charges - 1, false, true
+        out.fullRecharge = nil
+      elseif (cd.maxCharges or 1) > 1 then
+        -- The last charge (or an unknown number of them): gone until it recharges.
+        out.depleted, out.recharging, out.charges, out.fullRecharge = true, true, cd.charges and math.max(0, cd.charges - 1) or 0, nil
+        out.remains = length > pressed and length - pressed or nil
+      elseif length > pressed + 0.3 then
+        out.depleted, out.recharging, out.remains = true, true, length - pressed
+        out.charges = (cd.maxCharges or 1) > 1 and 0 or nil
+        out.fullRecharge = nil
+      end
+    else
+      if cd.sinceCast then out.sinceCast = cd.sinceCast + ahead end
+      if cd.remains then
+        out.remains = math.max(0, cd.remains - ahead)
+        if out.remains == 0 then out.depleted = false end
+      end
+      if cd.fullRecharge then out.fullRecharge = math.max(0, cd.fullRecharge - ahead) end
+    end
+    return out
+  end
+
+  function env.shortOfPower(token)
+    if pressedAgo(token) then return false end
+    return base.shortOfPower(token)
+  end
+
+  function env.castable(token)
+    if saved[token] then return false end
+    local need = rules.needs and rules.needs[token]
+    if need then
+      if need.glow and select(2, env.glow(need.glow)) == 0 then return false end
+      if need.buff and select(2, env.buffRemains(need.buff)) <= 0 then return false end
+    end
+    local hidden = rules.hiddenBy and rules.hiddenBy[token]
+    if hidden and env.glow(hidden) > 0 then return false end
+    local cd = env.cooldown(token)
+    if pressedAgo(token) and cd and cd.depleted then return false end
+    -- Pressable now only because of a proc that has been used up by then (Execute on
+    -- Sudden Death above the execute range).
+    for name, glow in pairs(rules.glows or {}) do
+      if glow.spender == token then
+        local _, hi, used = glowAfter(name)
+        if used and hi == 0 and base.latchedUsable(token, name) ~= true then return false end
+      end
+    end
+    if base.castable(token) then return true end
+    -- On cooldown now and back by then.
+    local now = base.cooldown(token)
+    if now and now.depleted and now.remains and now.remains <= ahead and base.usableNow(token) ~= false
+      and not (need and need.glow) then
+      local talent = rules.learned[token]
+      return not talent or HasTalent(talent)
+    end
+    return false
+  end
+
+  return env
+end
+
+local function Forecast(firstID)
+  if not (rules and rules.forecast and db and db.showNext ~= false) then return nil end
+  local first = firstID and TokenFor(firstID)
+  if not first then return nil end
+  local gcd = gcdLength or gcdMax
+  local kept = {}
+  for k, s in pairs(counters) do kept[k] = { lo = s.lo, hi = s.hi, at = s.at } end
+  local presses, out = { first }, {}
+  local ok, err = pcall(function()
+    local base = BuildEnv(nil)
+    for step = 1, 2 do
+      UpdateCounters(presses[#presses], GetTime())
+      local ago, total = {}, 0
+      for i = #presses, 1, -1 do
+        total = total + math.max(gcd, rules.channels and rules.channels[presses[i]] or 0)
+        ago[i] = total
+      end
+      local result = Engine.Recommend(rules, ForecastEnv(base, presses, ago), {})
+      if not result or not rules.spells[result.spell] then break end
+      out[step] = rules.spells[result.spell][1]
+      presses[#presses + 1] = result.spell
+    end
+  end)
+  wipe(counters)
+  for k, s in pairs(kept) do counters[k] = s end
+  forecastError = not ok and tostring(err) or nil
+  return out
+end
+
 -- ── Keybinds ─────────────────────────────────────────────────────────────────
 -- The key for a spell is the key bound to an action bar slot that holds it (directly or
 -- through a macro currently showing it). Looked up lazily and cached until the bars or
@@ -1831,6 +2031,25 @@ local function Refresh()
     end
   end
   if failed then spellID, source, blizzardID = BlizzardPick(), "error", nil; savedShown = nil end
+  -- What is likely to follow, small and below the icon.
+  local ahead = not failed and Forecast(spellID) or {}
+  local names = {}
+  for i, small in ipairs(frame.next or {}) do
+    local id = ahead[i]
+    if id then
+      small.icon:SetTexture(C_Spell.GetSpellTexture(id))
+      small.keybind:SetText(db.showKeybind and KeybindFor(id) or "")
+      small:Show()
+      names[#names + 1] = TokenFor(id) or tostring(id)
+    else
+      small:Hide()
+    end
+  end
+  local text = table.concat(names, ", ")
+  if text ~= forecastText then
+    forecastText = text
+    if rules and rules.forecast then RecLine("next %s", text ~= "" and text or "nothing") end
+  end
   if savedShown then
     frame.saved.icon:SetTexture(C_Spell.GetSpellTexture(savedShown))
     frame.saved.keybind:SetText(db.showKeybind and KeybindFor(savedShown) or "")
@@ -2057,6 +2276,23 @@ local function CreateIcon()
   frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   frame.alt.icon:SetDesaturated(true)
 
+  -- The two presses likely to follow, small and below the icon (see Forecast).
+  frame.next = {}
+  for i = 1, 2 do
+    local small = CreateFrame("Frame", nil, top)
+    small:SetSize(28, 28)
+    small:SetPoint("TOP", frame, "BOTTOM", i == 1 and -15 or 15, -18)
+    small:SetAlpha(0.8)
+    small.icon = small:CreateTexture(nil, "ARTWORK")
+    small.icon:SetAllPoints()
+    small.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    small.keybind = small:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    small.keybind:SetPoint("TOPRIGHT", small, "TOPRIGHT", -1, -1)
+    small.keybind:SetTextColor(1, 1, 1)
+    small:Hide()
+    frame.next[i] = small
+  end
+
   -- The cooldown I am saving, small and to the left: ready whenever I want it.
   frame.saved = CreateFrame("Frame", nil, top)
   frame.saved:SetSize(30, 30)
@@ -2108,6 +2344,9 @@ local function BuildWhy()
   if not ok then Add("evaluation error: " .. tostring(spellID)) return out end
   Add(("showing: %s - %s"):format(spellID and SpellName(spellID) or "nothing", SOURCE_TEXT[source] or "no recommendation"))
   Add("Blizzard suggests: " .. (blizzardID and SpellName(blizzardID) or "nothing"))
+  if rules and rules.forecast then
+    Add("likely next: " .. (db.showNext == false and "turned off" or (forecastText and forecastText ~= "" and forecastText or "nothing")) .. (forecastError and ("; error: " .. forecastError) or ""))
+  end
   for _, st in ipairs(readoutState) do
     Add(("stack readout %s (drawn by the game beside the icon): container=%s unit=%s slot=%s frame=%s icon=%s count=%s%s"):format(st.name,
       tostring(st.container), tostring(st.unit), tostring(st.slot), tostring(st.init), st.bar == nil and "whenever up" or st.bar and "only at full stacks" or "whenever up (bar refused)", tostring(st.count), st.err and "; error: " .. st.err or ""))
@@ -2300,6 +2539,9 @@ local function Slash(msg)
   elseif cmd == "on" then db.enabled = true
   elseif cmd == "off" then db.enabled = false
   elseif cmd == "blizzard" then db.showBlizzard = not db.showBlizzard
+  elseif cmd == "next" then
+    db.showNext = db.showNext == false
+    Print("the two small 'likely next' icons are " .. (db.showNext and "on" or "off") .. (rules and not rules.forecast and " (this spec has no forecast yet)" or "") .. ".")
   elseif cmd == "keybind" or cmd == "keybinds" then
     db.showKeybind = not db.showKeybind
     Print("keybind text " .. (db.showKeybind and "on" or "off") .. ".")
@@ -2321,7 +2563,7 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hbfu (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset | power")
+    Print("/hbfu (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | next | keybind | gcd | why | keep | reset | power")
     return
   end
   ApplyLayout()
@@ -2446,7 +2688,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
 end)
 
 HBR._internal = {
-  Evaluate = Evaluate,
+  Evaluate = Evaluate, Forecast = Forecast,
   OnPlayerCast = OnPlayerCast,
   TokenFor = TokenFor,
   LoadSpec = LoadSpec,
