@@ -45,3 +45,21 @@ if not SP then
   chi=4; local id=I.Evaluate(true); assert(I.TokenFor(id)~='zenith_stomp' and I.TokenFor(id)~='zenith','4 chi mid-Zenith: a spender, not the stomp'); n=n+1
   over[ID.zenith]=nil; chi=1; id=I.Evaluate(true); assert(I.TokenFor(id)~='zenith_stomp','button back to Zenith: no stomp'); n=n+1
 end
+-- no chi: a chi spender the game calls "short of power" is passed over, Tiger Palm is shown
+UnitPower=function(u,t) if t==12 then return chi end return rp end; issecretvalue=nil
+chi=0; over[ID.zenith]=nil; now=now+30; I.OnPlayerCast(ID.blackout_kick); now=now+1.2
+for _,k in ipairs({'fists_of_fury','rising_sun_kick','blackout_kick','spinning_crane_kick'}) do usable[ID[k]]='short'; down[ID[k]]=false end
+units=5; melee={nameplate1=true,nameplate2=true,nameplate3=true,nameplate4=true,nameplate5=true}
+do local id,src=I.Evaluate(true); local got=I.TokenFor(id); if got=='fists_of_fury' then print(src); print((why():match('Rules considered:.-\n\n'))) end assert(got=='tiger_palm' or got=='slicing_winds' or got=='whirling_dragon_punch','no chi on a pack: not a chi spender, got '..tostring(got)); n=n+1 end
+-- Tiger Palm a little short of energy stays on the icon
+usable[ID.tiger_palm]='short'; I.OnPlayerCast(ID.blackout_kick); now=now+1.2
+do local id=I.Evaluate(true); print('    short of energy and chi: '..tostring(I.TokenFor(id))) end
+usable[ID.tiger_palm]=nil
+for _,k in ipairs({'fists_of_fury','rising_sun_kick','blackout_kick','spinning_crane_kick'}) do usable[ID[k]]=nil end
+if not SP then
+  -- whatever the Zenith button turns into is the stomp, and Unity Within's own cast starts its buff
+  over[ID.zenith]=999999; chi=1; local g=why(); assert(g:find('zenith_stomp'),'report')
+  known[443589]=true; reload(); I.OnPlayerCast(443591)
+  assert(why():find('heart_of_the_jade_serpent_unity_within: [%d.]+s left'),'Unity Within cast starts its Heart of the Jade Serpent'); n=n+1
+  over[ID.zenith]=nil
+end

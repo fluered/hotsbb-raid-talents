@@ -259,7 +259,7 @@ function emit(spec, lists, hash) {
   out.push(`    source = ${luaStr(spec.url)},`);
   out.push(`    aplHash = ${luaStr(hash)},`);
   if (spec.rangeSpell) out.push(`    rangeSpell = ${spec.rangeSpell},`);
-  if (spec.waitForPower) out.push('    waitForPower = true,');
+  if (spec.waitForPower) out.push(Array.isArray(spec.waitForPower) ? `    waitForPower = { ${spec.waitForPower.map(t => `${luaKey(t)} = true`).join(', ')} },` : '    waitForPower = true,');
   if (spec.resource) out.push(`    resourceType = ${spec.resource.type}, resourceName = ${luaStr(spec.resource.name)},`);
   if (spec.pet) out.push(`    pet = { radius = ${spec.pet.radius}, memory = ${spec.pet.memory} },`);
   if (spec.atNextPress) out.push(`    atNextPress = { buff = ${luaStr(spec.atNextPress.buff)}, spell = ${luaStr(spec.atNextPress.spell)}, label = ${luaStr(spec.atNextPress.label)} },`);
@@ -307,6 +307,7 @@ function emit(spec, lists, hash) {
     if (b.shownBy) f.push(`shownBy = ${luaStr(b.shownBy.glow)}, shownByTalent = ${b.shownBy.talent}, longest = ${b.shownBy.longest}`);
     if (b.onTarget) f.push('onTarget = true');
     if (b.carry) f.push(`carry = ${b.carry}`);
+    if (b.gainIds) f.push(`gainIds = { ${b.gainIds.join(', ')} }`);
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
@@ -314,7 +315,7 @@ function emit(spec, lists, hash) {
   out.push('    glows = {');
   for (const [k, g] of Object.entries(spec.glows)) {
     const f = [`spells = { ${g.spells.join(', ')} }`, `max = ${g.max}`];
-    if (g.override) f.push(`override = { bases = { ${g.override.bases.join(', ')} }, to = ${g.override.to} }`);
+    if (g.override) f.push(`override = { bases = { ${g.override.bases.join(', ')} }, to = ${g.override.to}${g.override.any ? ', any = true' : ''} }`);
     if (g.buff) f.push(`buff = ${luaStr(g.buff)}`);
     if (g.second) f.push(`second = ${g.second}, spender = ${luaStr(g.spender)}`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);

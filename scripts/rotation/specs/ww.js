@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbww",
   label: "Windwalker Monk",
   short: "Windwalker",
-  build: "2026-12-28 #3",
+  build: "2026-12-28 #4",
   icon: "Interface\\Icons\\Spell_Monk_WindWalker_Spec",
   power: {
     name: "energy",
@@ -35,7 +35,9 @@ const SPEC = {
   label: 'Windwalker Monk',
   powerName: 'energy',
   resource: { type: 12, name: 'chi' },
-  waitForPower: true, // energy comes back fast: show the spell and wait, do not fall to something else
+  // Energy comes back fast: Tiger Palm stays on the icon while it is a little short. The
+  // other spells cost chi, and short of chi means press something else.
+  waitForPower: ['tiger_palm'],
   apl: path.join(__dirname, '..', 'monk_windwalker.simc'),
   url: 'https://raw.githubusercontent.com/simulationcraft/simc/midnight/ActionPriorityLists/default/monk_windwalker.simc',
   spells: {
@@ -50,7 +52,7 @@ const SPEC = {
     touch_of_death: [322109],
     slicing_winds: [1217413],
     zenith: [1249625],
-    zenith_stomp: [1272694],
+    zenith_stomp: [1272696],
     invoke_xuen_the_white_tiger: [123904],
     celestial_conduit: [443028],
   },
@@ -77,6 +79,8 @@ const SPEC = {
     // and (Yu'lon's Avatar) after Zenith.
     heart_of_the_jade_serpent: { gain: ['strike_of_the_windlord', 'whirling_dragon_punch'], duration: 8, talent: 443294 },
     heart_of_the_jade_serpent_yulons_avatar: { gain: ['zenith'], duration: 8, talent: 1262667 },
+    // Unity Within goes off when Celestial Conduit ends, and reports its own cast.
+    heart_of_the_jade_serpent_unity_within: { gain: [], gainIds: [443591], duration: 8, talent: 443589 },
   },
   glows: {
     // Blackout Kick! (free Blackout Kick) and Dance of Chi-Ji light their buttons; each holds two.
@@ -85,7 +89,7 @@ const SPEC = {
     // Rising Sun Kick turns into Rushing Wind Kick when it is ready.
     rushing_wind_kick: { spells: [467307], max: 1, override: { bases: [107428], to: 467307 } },
     // The Zenith button turns into Zenith Stomp while a stomp is held (up to two).
-    zenith_stomp: { spells: [1272694], max: 2, override: { bases: [1249625], to: 1272694 } },
+    zenith_stomp: { spells: [1272696], max: 2, override: { bases: [1249625], to: 1272696, any: true } },
   },
   counters: {},
   learned: {
@@ -97,7 +101,9 @@ const SPEC = {
   hiddenBy: { rising_sun_kick: 'rushing_wind_kick', zenith: 'zenith_stomp' },
   passiveWith: {},
   aliases: {},
-  noWait: [],
+  // Chi does not come back by waiting: a chi spender that cannot be paid for is passed over.
+  noWait: ['fists_of_fury', 'rising_sun_kick', 'rushing_wind_kick', 'blackout_kick', 'spinning_crane_kick', 'strike_of_the_windlord',
+    'whirling_dragon_punch', 'touch_of_death', 'slicing_winds', 'zenith', 'zenith_stomp', 'invoke_xuen_the_white_tiger', 'celestial_conduit'],
   altSpell: {},
   durations: {},
   rangeSpell: 100780, // Tiger Palm: an enemy in its range is in melee
@@ -129,8 +135,6 @@ const SPEC = {
     if (id === 'buff.whirling_dragon_punch.up') return ['usable', 'whirling_dragon_punch'];
     // The tier set's Unbroken Rhythm is not followed: taken as absent.
     if (/^buff\.unbroken_rhythm\./.test(id)) return ['num', 0];
-    // Unity Within's Heart of the Jade Serpent comes when a hidden buff ends: not seen yet.
-    if (/^buff\.heart_of_the_jade_serpent_unity_within\./.test(id)) return hidden(ctx, SPEC.talents.unity_within);
     if (/^buff\.tigereye_brew_1\./.test(id)) return hidden(ctx, SPEC.talents.tigereye_brew);
     if (/^pet\./.test(id)) return ['num', 0];
     if (id === 'prev.celestial_conduit') return ['prev', 1, 'celestial_conduit'];

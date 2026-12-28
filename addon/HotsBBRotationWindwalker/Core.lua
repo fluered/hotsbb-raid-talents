@@ -31,7 +31,7 @@ _G.HotsBBRotationWindwalker = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Windwalker:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbww why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Windwalker 2026-12-28 #3"
+local BUILD = "Windwalker 2026-12-28 #4"
 
 local DEFAULTS = {
   enabled = true,
@@ -561,6 +561,10 @@ local function OnPlayerCast(spellID)
   end
   if token and lastCast[token] and GetTime() - lastCast[token] < 0.5 then return end
   if not token then
+    -- A cast that is no button of the rotation can still start a buff (Unity Within).
+    for name, buff in pairs(rules.buffs) do
+      if id and Contains(buff.gainIds, id) then buffStart[name] = GetTime() end
+    end
     -- Procs fire many of these; keep one line per spell, with a count.
     local count = 1
     for i, u in ipairs(unknownCasts) do
@@ -1067,7 +1071,8 @@ local function OverrideIs(o)
     local ok, id = pcall(C_Spell.GetOverrideSpell, base)
     id = ok and plain(id) or nil
     if type(id) == "number" then
-      if id == o.to then return true end
+      -- "any": whatever the button has turned into, when only one thing can take it over.
+      if id == o.to or (o.any and id ~= base) then return true end
       any = true
     end
   end
@@ -1519,7 +1524,8 @@ local function BuildEnv(blizzardToken, ending)
       local soon = during and select(2, env.buffRemains(during)) > 0
       -- With energy, being a little short is over in a moment: the spell stays on the icon.
       local short = ShortOfPower(id)
-      if rules.waitForPower and short then return true end
+      -- Only for spells that cost that power: short of chi or combo points is not a short wait.
+      if short and (rules.waitForPower == true or (type(rules.waitForPower) == "table" and rules.waitForPower[token])) then return true end
       if (soon or plain(C_Spell.IsSpellUsable(id))) and not short then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
