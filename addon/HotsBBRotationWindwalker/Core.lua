@@ -31,7 +31,7 @@ _G.HotsBBRotationWindwalker = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Windwalker:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbww why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Windwalker 2026-12-28 #1"
+local BUILD = "Windwalker 2026-12-28 #2"
 
 local DEFAULTS = {
   enabled = true,

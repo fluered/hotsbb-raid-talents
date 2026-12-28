@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbww",
   label: "Windwalker Monk",
   short: "Windwalker",
-  build: "2026-12-28 #1",
+  build: "2026-12-28 #2",
   icon: "Interface\\Icons\\Spell_Monk_WindWalker_Spec",
   power: {
     name: "energy",
@@ -55,15 +55,15 @@ const SPEC = {
     celestial_conduit: [443028],
   },
   talents: {
-    flurry_strikes: 450615, celestial_conduit: 443028, invoke_xuen_the_white_tiger: 123904,
+    flurry_strikes: 450615, celestial_conduit: [1248989, 443028], invoke_xuen_the_white_tiger: 123904,
     strike_of_the_windlord: 392983, whirling_dragon_punch: 152175, zenith_stomp: 1272694,
     harmonic_combo: 1250041, obsidian_spiral: 1249832, energy_burst: 451498, ascension: 115396,
     echo_technique: 1250042, revolving_whirl: 451524, sequenced_strikes: 451515, drinking_horn_cover: 391370,
     meridian_strikes: 391330, airborne_rhythm: 1248833, spiritual_focus: 280197, restore_balance: 442719,
-    shadowboxing_treads: 392982, rushing_wind_kick: 467307, heart_of_the_jade_serpent: 443294,
+    shadowboxing_treads: 392982, rushing_wind_kick: [1250566, 467307], heart_of_the_jade_serpent: 443294,
     unity_within: 443589, yulons_avatar: 1262667, tigereye_brew: 1261703,
   },
-  heroTrees: { shado_pan: 450615, conduit_of_the_celestials: 443028 },
+  heroTrees: { shado_pan: 450615, conduit_of_the_celestials: 443294 },
   // Timed from my own cast, since the game hides the time left.
   cooldownModel: {
     invoke_xuen_the_white_tiger: { model: 'cast', base: 120 },
@@ -90,8 +90,8 @@ const SPEC = {
   counters: {},
   learned: {
     whirling_dragon_punch: 152175, strike_of_the_windlord: 392983, slicing_winds: 1217413, zenith: 1249625,
-    zenith_stomp: 1272694, invoke_xuen_the_white_tiger: 123904, celestial_conduit: 443028,
-    rushing_wind_kick: 467307, fists_of_fury: 113656, rising_sun_kick: 107428,
+    zenith_stomp: 1272694, invoke_xuen_the_white_tiger: 123904, celestial_conduit: 1248989,
+    rushing_wind_kick: 1250566, fists_of_fury: 113656, rising_sun_kick: 107428,
   },
   needs: { rushing_wind_kick: { glow: 'rushing_wind_kick' }, zenith_stomp: { buff: 'zenith_stomp' } },
   hiddenBy: { rising_sun_kick: 'rushing_wind_kick' },
