@@ -1,6 +1,6 @@
 # Rotation addons built from one base
 
-Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Havoc Demon Hunter, Subtlety Rogue and Windwalker Monk are the same
+Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Havoc Demon Hunter, Subtlety Rogue, Windwalker Monk and Augmentation Evoker are the same
 addon with different settings. Their files in `addon/` are **built**; do not edit them there.
 
 | Folder / file | What it holds |

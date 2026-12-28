@@ -21,6 +21,7 @@ const SUITES = [
   { spec: 'sv', file: 'sv.lua', variants: ['packleader', 'sentinel'] },
   { spec: 'sub', file: 'sub.lua', variants: ['deathstalker', 'trickster'] },
   { spec: 'ww', file: 'ww.lua', variants: ['shadopan', 'conduit'] },
+  { spec: 'aug', file: 'aug.lua', variants: ['chronowarden', 'scalecommander'] },
 ];
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 

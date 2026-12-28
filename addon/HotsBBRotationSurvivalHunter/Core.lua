@@ -31,7 +31,7 @@ _G.HotsBBRotationSurvivalHunter = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Survival Hunter:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbsv why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Survival Hunter 2026-12-28 #26"
+local BUILD = "Survival Hunter 2026-12-28 #27"
 
 local DEFAULTS = {
   enabled = true,
@@ -54,6 +54,7 @@ local talents = {}     -- [spellID] = true for every talent taken
 local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
 local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
+local castBegan = {} -- .token, .at: the cast in progress or just finished
 local history = {}     -- my recent rotation casts for /hbsv why, newest first
 local frame            -- the icon
 local shownLog = {}    -- what the icon showed and since when, newest first
@@ -626,6 +627,8 @@ local function OnPlayerCast(spellID)
   -- A press off the GCD (Avatar) lands in the middle of someone else's GCD: that GCD began
   -- with the press before, so judge this one by what the icon shows now.
   if now - began > 0.3 then began = now end
+  -- A spell with a cast time was "pressed" when its cast began.
+  if castBegan.token == token and now - castBegan.at < 8 then began = castBegan.at end
   for _, shown in ipairs(shownLog) do
     if shown.since < began - 0.02 then
       press.shown, press.source, press.targets = shown.label, shown.source, shown.targets
@@ -647,8 +650,9 @@ local function OnPlayerCast(spellID)
       if token == buff.pending.cast then buffPending[name] = now
       elseif buffPending[name] then buffStart[name], buffPending[name] = now, nil end
     end
-    if up and buff.extend and Contains(buff.extend.casts, token) then
-      buffStart[name] = buffStart[name] + buff.extend.seconds
+    -- Casts that make a running buff last longer (Ebon Might).
+    for _, more in ipairs(up and buff.extend or {}) do
+      if Contains(more.casts, token) then buffStart[name] = buffStart[name] + more.seconds end
     end
     if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
       buffStacks[name] = math.min(buff.maxStacks or 1, (up and buffStacks[name] or 0) + 1)
@@ -1576,6 +1580,14 @@ local function ShowReadouts()
   end
 end
 
+-- A spell with a cast time is as good as pressed while it is being cast: the icon shows
+-- what follows it, read as of the end of the cast (see WrapForCast, after ForecastEnv).
+local WrapForCast, CastingNow
+local function Env(blizzardToken, ending)
+  local env = BuildEnv(blizzardToken, ending)
+  return WrapForCast and WrapForCast(env) or env
+end
+
 local function EvaluateOnce(wantTrace)
   for name, at in pairs(buffPending) do
     local pending = rules.buffs[name] and rules.buffs[name].pending
@@ -1603,11 +1615,11 @@ local function EvaluateOnce(wantTrace)
   -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
   local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
   if blizzardToken and (noTarget or SomethingComingBack()) then
-    result, trace = Engine.Recommend(rules, BuildEnv(nil), { trace = wantTrace })
+    result, trace = Engine.Recommend(rules, Env(nil), { trace = wantTrace })
     if result and (result.source ~= "sim" or result.short) then result = nil end
   end
   if not result then
-    result, trace = Engine.Recommend(rules, BuildEnv(blizzardToken), { trace = wantTrace })
+    result, trace = Engine.Recommend(rules, Env(blizzardToken), { trace = wantTrace })
   end
   -- In the last quarter GCD of the atNextPress buff the list presses nothing and waits for
   -- the spell that renews it. Show what it is waiting for; pressing that little early sims
@@ -1702,6 +1714,9 @@ local function ForecastEnv(base, presses, ago, wait)
     local lo, hi = base.buffRemains(name)
     lo, hi = math.max(0, lo - ahead - wait), math.max(0, hi - ahead - wait)
     for i, t in ipairs(presses) do
+      for _, more in ipairs(hi > 0 and buff.extend or {}) do
+        if Contains(more.casts, t) then lo, hi = lo + more.seconds, hi + more.seconds end
+      end
       if Contains(buff.lose, t) then lo, hi = 0, 0 end
       if Contains(buff.gain, t) then
         local left = math.max(0, buff.duration - ago[i])
@@ -1861,6 +1876,42 @@ local function ForecastEnv(base, presses, ago, wait)
   end
 
   return env
+end
+
+-- The spell being cast (or held, for an empowered one) and how long until it lands. Nil
+-- once its cast is on record: from then on the timers and counts already include it.
+CastingNow = function()
+  if not (rules and rules.casts) then return nil end
+  local startMS, endMS, spellID
+  local ok = pcall(function()
+    local name, _, _, s, e, _, _, _, id = UnitCastingInfo("player")
+    if name then startMS, endMS, spellID = s, e, id return end
+    local cname, _, _, cs, ce, _, _, cid = UnitChannelInfo("player")
+    if cname then startMS, endMS, spellID = cs, ce, cid end
+  end)
+  local id = ok and plain(spellID) or nil
+  local token = id and idToToken[id]
+  if id and not token then
+    for t, ids in pairs(rules.spells) do
+      local over = C_Spell.GetOverrideSpell and plain(C_Spell.GetOverrideSpell(ids[1]))
+      if over == id then token = t break end
+    end
+  end
+  if not token then return nil end
+  local s, e = plain(startMS), plain(endMS)
+  if lastCast[token] and type(s) == "number" and lastCast[token] >= s / 1000 - 0.1 then return nil end
+  return token, type(e) == "number" and math.max(0, e / 1000 - GetTime()) or 0
+end
+
+WrapForCast = function(env)
+  local token, left = CastingNow()
+  if not token then return env end
+  local wait = plain((GCDLeft())) or 0
+  local out = ForecastEnv(env, { token }, { math.max(0, left - wait) }, wait)
+  -- Blizzard's suggestion is for the moment before this cast lands.
+  rawset(out, "blizzard", false)
+  rawset(out, "casting", token)
+  return out
 end
 
 local function Forecast(firstID)
@@ -2159,6 +2210,8 @@ local function Refresh()
     shownLog[1].source = source -- same spell, but maybe for another reason by now
   end
   frame.keybind:SetText(db.showKeybind and KeybindFor(spellID) or "")
+  -- An empowered spell: how far to charge it.
+  if frame.rank then frame.rank:SetText(line and line.empower and tostring(line.empower) or "") end
   refreshedAt = GetTime()
 end
 
@@ -2372,6 +2425,10 @@ local function CreateIcon()
   frame.keybind:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -3, -3)
   frame.keybind:SetJustifyH("RIGHT")
   frame.keybind:SetTextColor(1, 1, 1)
+
+  frame.rank = top:CreateFontString(nil, "OVERLAY", "NumberFontNormalHuge")
+  frame.rank:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 4, 3)
+  frame.rank:SetTextColor(1, 0.82, 0)
 
   frame.label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   frame.label:SetPoint("TOP", frame, "BOTTOM", 0, -3)
@@ -2661,6 +2718,10 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_UPDATE", "player")
     events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+    for _, e in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_FAILED",
+      "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP" }) do
+      pcall(events.RegisterUnitEvent, events, e, "player")
+    end
     events:RegisterUnitEvent("UNIT_PET", "player")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_SHOW")
     pcall(events.RegisterEvent, events, "SPELL_ACTIVATION_OVERLAY_SHOW")
@@ -2703,6 +2764,14 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     OnPlayerCast(arg3)
   elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
     UpdateSwipe()
+  elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_EMPOWER_START" then
+    local id = plain(arg3)
+    local token = id and rules and idToToken[id]
+    if token then castBegan.token, castBegan.at = token, GetTime() end
+    if rules and rules.casts then Refresh() end
+  elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED"
+    or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+    if rules and rules.casts then Refresh() end
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()
     SyncAllCharges()

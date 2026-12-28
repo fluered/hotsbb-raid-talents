@@ -224,6 +224,7 @@ function compileSpec(spec, aplText) {
       const entry = { raw: line.raw };
       if (isCall) entry.call = line.options.name; else entry.spell = line.action;
       if (isCall && line.action === 'run_action_list') entry.run = true;
+      if (line.options.empower_to) entry.empower = Number(line.options.empower_to);
       if (line.options.if) entry.cond = compiler.compileText(line.options.if, isCall ? null : line.action, unknown);
       out.push(entry);
       report.push({ list: name, raw: line.raw, unknown: [...new Set(unknown)] });
@@ -287,6 +288,7 @@ function emit(spec, lists, hash) {
   out.push(`    noWait = { ${spec.noWait.map(k => `${luaKey(k)} = true`).join(', ')} },`);
   out.push(`    usableDuring = { ${Object.entries(spec.usableDuring || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   if (spec.forecast) out.push('    forecast = true,');
+  if (spec.casts) out.push('    casts = true,');
   if (spec.forecastHasted) out.push(`    forecastHasted = { ${spec.forecastHasted.map((k) => `${luaKey(k)} = true`).join(', ')} },`);
   if (spec.forecastOnly) out.push(`    forecastOnly = { ${Object.entries(spec.forecastOnly).map(([k, v]) => `${luaKey(k)} = { ${v.map((t) => JSON.stringify(t)).join(', ')} }`).join(', ')} },`);
   if (spec.channels) out.push(`    channels = { ${Object.entries(spec.channels).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
@@ -313,7 +315,7 @@ function emit(spec, lists, hash) {
     if (b.carry) f.push(`carry = ${b.carry}`);
     if (b.gainIds) f.push(`gainIds = { ${b.gainIds.join(', ')} }`);
     if (b.pending) f.push(`pending = { cast = ${luaStr(b.pending.cast)}, seconds = ${b.pending.seconds} }`);
-    if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
+    if (b.extend) f.push(`extend = { ${b.extend.map(e => `{ casts = { ${e.casts.map(luaStr).join(', ')} }, seconds = ${e.seconds} }`).join(', ')} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
   out.push('    },');
@@ -334,6 +336,7 @@ function emit(spec, lists, hash) {
       if (l.spell) f.push(`spell = ${luaStr(l.spell)}`);
       if (l.call) f.push(`call = ${luaStr(l.call)}`);
       if (l.run) f.push('run = true');
+      if (l.empower) f.push(`empower = ${l.empower}`);
       if (l.cond) f.push(`cond = ${luaNode(l.cond)}`);
       f.push(`raw = ${luaStr(l.raw)}`);
       out.push(`        { ${f.join(', ')} },`);
