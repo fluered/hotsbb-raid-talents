@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbww",
   label: "Windwalker Monk",
   short: "Windwalker",
-  build: "2026-12-28 #2",
+  build: "2026-12-28 #3",
   icon: "Interface\\Icons\\Spell_Monk_WindWalker_Spec",
   power: {
     name: "energy",
@@ -72,8 +72,6 @@ const SPEC = {
   rechargeCuts: [],
   buffs: {
     zenith: { gain: ['zenith'], duration: 15 },
-    // A charge of Zenith Stomp comes with each Zenith and goes when Zenith ends.
-    zenith_stomp: { gain: ['zenith'], duration: 15, maxStacks: 2, lose: ['zenith_stomp'], talent: 1272694 },
     invoke_xuen_the_white_tiger: { gain: ['invoke_xuen_the_white_tiger'], duration: 20 },
     // Conduit of the Celestials: 8s after Strike of the Windlord and Whirling Dragon Punch,
     // and (Yu'lon's Avatar) after Zenith.
@@ -86,6 +84,8 @@ const SPEC = {
     dance_of_chiji: { spells: [101546], max: 2 },
     // Rising Sun Kick turns into Rushing Wind Kick when it is ready.
     rushing_wind_kick: { spells: [467307], max: 1, override: { bases: [107428], to: 467307 } },
+    // The Zenith button turns into Zenith Stomp while a stomp is held (up to two).
+    zenith_stomp: { spells: [1272694], max: 2, override: { bases: [1249625], to: 1272694 } },
   },
   counters: {},
   learned: {
@@ -93,8 +93,8 @@ const SPEC = {
     zenith_stomp: 1272694, invoke_xuen_the_white_tiger: 123904, celestial_conduit: 1248989,
     rushing_wind_kick: 1250566, fists_of_fury: 113656, rising_sun_kick: 107428,
   },
-  needs: { rushing_wind_kick: { glow: 'rushing_wind_kick' }, zenith_stomp: { buff: 'zenith_stomp' } },
-  hiddenBy: { rising_sun_kick: 'rushing_wind_kick' },
+  needs: { rushing_wind_kick: { glow: 'rushing_wind_kick' }, zenith_stomp: { glow: 'zenith_stomp' } },
+  hiddenBy: { rising_sun_kick: 'rushing_wind_kick', zenith: 'zenith_stomp' },
   passiveWith: {},
   aliases: {},
   noWait: [],

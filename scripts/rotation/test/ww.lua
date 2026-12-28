@@ -37,3 +37,11 @@ if not SP then
   down[ID.invoke_xuen_the_white_tiger]=false; charges[ID.zenith]={currentCharges=2,maxCharges=2,cooldownStartTime=0,cooldownDuration=90,chargeModRate=1}; down[ID.zenith]=false; reload(); now=now+2
   expect('invoke_xuen_the_white_tiger','sim','Conduit, Zenith ready, 3 chi: Xuen')
 end
+-- The Zenith button turns into Zenith Stomp: asked for at low chi, and Zenith itself is not shown meanwhile
+if not SP then
+  known[1272694]=true; reload(); chi=1; UnitPower=function(u,t) if t==12 then return chi end return rp end
+  cast('invoke_xuen_the_white_tiger',true); cast('zenith'); over[ID.zenith]=ID.zenith_stomp
+  expect('zenith_stomp','sim','in Zenith with 1 chi, button is Zenith Stomp: Zenith Stomp')
+  chi=4; local id=I.Evaluate(true); assert(I.TokenFor(id)~='zenith_stomp' and I.TokenFor(id)~='zenith','4 chi mid-Zenith: a spender, not the stomp'); n=n+1
+  over[ID.zenith]=nil; chi=1; id=I.Evaluate(true); assert(I.TokenFor(id)~='zenith_stomp','button back to Zenith: no stomp'); n=n+1
+end
