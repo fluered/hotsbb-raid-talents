@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[253] = {
     label = "Beast Mastery Hunter",
-    meta = { short = "Beast Mastery", build = "2026-12-28 #53", slash = "/hbr",
+    meta = { short = "Beast Mastery", build = "2026-12-28 #54", slash = "/hbr",
       powerType = 2, power = "focus", Power = "Focus",
       rangeName = "a melee strike", rangeExtra = {  }, rangeExtraNames = "none",
       overrideExample = "none for this spec" },

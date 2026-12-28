@@ -53,6 +53,7 @@ local DEFAULTS = {
   showBlizzard = false, -- small icon with Blizzard's pick when the sim rule overrides it (/hbr blizzard turns it on)
   showKeybind = true,   -- the key bound to the suggested spell, in the icon's corner
   showGCD = true,       -- global cooldown swipe over the icon
+  showNext = true,      -- the two small "likely next" icons (specs with a forecast)
   point = { "CENTER", "CENTER", 0, -140 },
 }
 
@@ -2671,6 +2672,7 @@ local function BuildWhy()
   local out = {}
   local function Add(text) out[#out + 1] = text end
   Add("addon version: " .. BUILD)
+  Add("settings panel: " .. tostring(HBR.settingsState or "not registered yet"))
   if not rules then Add("No rules for this spec. The addon covers: " .. HBR.SpecList() .. ".") return out end
   Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
   if lastError then Add("last evaluation error: " .. lastError) end
@@ -2878,6 +2880,86 @@ local function ShowWhy()
   end
 end
 
+-- ── Settings panel ───────────────────────────────────────────────────────────
+-- A page in the game's Options (AddOns tab) for what the slash commands set. The Settings API
+-- has shifted across patches, so every call is guarded; the slash commands always work.
+-- Kept in HBR, not as locals: the file is near Lua's limit of 200 of them.
+function HBR.RegisterSettings()
+  if HBR.settingsCategory then return end
+  if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnSetting and Settings.CreateCheckbox) then
+    HBR.settingsState = "not available in this client (the slash commands still work)"
+    return
+  end
+  local ok, err = pcall(function()
+    local category, layout = Settings.RegisterVerticalLayoutCategory("HotsBB Rotation")
+    local function changed()
+      if frame then ApplyLayout(); UpdateSwipe(); Refresh() end
+    end
+    local function watch(variable)
+      if Settings.SetOnValueChangedCallback then Settings.SetOnValueChangedCallback(variable, changed) end
+    end
+    local function checkbox(key, label, tooltip)
+      local variable = "HotsBBRotation_" .. key
+      local setting = Settings.RegisterAddOnSetting(category, variable, key, db, "boolean", label, DEFAULTS[key])
+      watch(variable)
+      Settings.CreateCheckbox(category, setting, tooltip)
+    end
+    if layout and layout.AddInitializer and CreateSettingsListSectionHeaderInitializer then
+      layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("The icon (the same on every spec)"))
+    end
+    checkbox("enabled", "Show the icon", "Off hides it on every spec. Same as @SL@ on / @SL@ off.")
+    checkbox("locked", "Lock the icon", "Unlocked, the icon can be dragged, and it stays on screen out of combat so you can place it.")
+    if Settings.CreateSliderOptions and Settings.CreateSlider then
+      local setting = Settings.RegisterAddOnSetting(category, "HotsBBRotation_scale", "scale", db, "number", "Icon size", DEFAULTS.scale)
+      local options = Settings.CreateSliderOptions(0.5, 3, 0.05)
+      if options.SetLabelFormatter and MinimalSliderWithSteppersMixin then
+        options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return string.format("%d%%", v * 100 + 0.5) end)
+      end
+      watch("HotsBBRotation_scale")
+      Settings.CreateSlider(category, setting, options, "How big the icon is. Same as @SL@ scale.")
+    end
+    if layout and layout.AddInitializer and CreateSettingsButtonInitializer then
+      layout:AddInitializer(CreateSettingsButtonInitializer("Icon position", "Reset position", function()
+        db.point = { unpack(DEFAULTS.point) }
+        changed()
+      end, "Puts the icon back just below the middle of the screen.", true))
+    end
+    -- The target count is "auto" or a number in the saved settings; the dropdown shows 0 for auto.
+    local createDropdown = Settings.CreateDropdown or Settings.CreateDropDown
+    if Settings.RegisterProxySetting and createDropdown and Settings.CreateControlTextContainer then
+      local setting = Settings.RegisterProxySetting(category, "HotsBBRotation_enemies", "number", "Target count", 0,
+        function() return db.enemies == "auto" and 0 or tonumber(db.enemies) or 0 end,
+        function(v) db.enemies = v == 0 and "auto" or v; changed() end)
+      local function options()
+        local list = Settings.CreateControlTextContainer()
+        list:Add(0, "Automatic")
+        for n = 1, 8 do list:Add(n, n == 1 and "1 (single target)" or tostring(n)) end
+        return list:GetData()
+      end
+      createDropdown(category, setting, options, "Automatic counts the enemies in melee range (Beast Mastery: near the pet). A fixed number pins it, e.g. to stay on the single-target rotation. Shift-right-click on the icon cycles it.")
+    end
+    if layout and layout.AddInitializer and CreateSettingsListSectionHeaderInitializer then
+      layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("On and around the icon"))
+    end
+    checkbox("showNext", "Likely next spells", "Two small icons beside the main one: the presses most likely to follow it (specs that have a forecast).")
+    checkbox("showKeybind", "Keybind text", "The key bound to the suggested spell, in the icon's corner.")
+    checkbox("showGCD", "Global cooldown swipe", "The global cooldown drawn over the icon.")
+    checkbox("showBlizzard", "Blizzard's pick", "A small icon with Blizzard's own suggestion when the priority list picks something else.")
+    Settings.RegisterAddOnCategory(category)
+    HBR.settingsCategory = category
+  end)
+  HBR.settingsState = ok and "in Options, AddOns tab (@SL@ options)" or ("failed to register: " .. tostring(err))
+end
+
+function HBR.OpenSettings()
+  if not (HBR.settingsCategory and Settings and Settings.OpenToCategory) then
+    Print("the settings panel is not available (" .. tostring(HBR.settingsState) .. "). @SL@ lists the commands.")
+    return
+  end
+  if InCombatLockdown() then Print("the settings can't open in combat.") return end
+  Settings.OpenToCategory(HBR.settingsCategory:GetID())
+end
+
 local function Slash(msg)
   local cmd, arg = (msg or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
   if cmd == "lock" then db.locked = true
@@ -2902,6 +2984,7 @@ local function Slash(msg)
     else Print("usage: @SL@ targets auto | <number>") return end
   elseif cmd == "keep" or cmd == "save" or cmd == "boss" then RecKeep(arg) return
   elseif cmd == "why" then ShowWhy() return
+  elseif cmd == "options" or cmd == "settings" or cmd == "config" then HBR.OpenSettings() return
   elseif cmd == "reset" then
     lastError, retryAt = nil, 0
     local record = db.record -- settings go back to default; recorded fights stay
@@ -2909,7 +2992,7 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("@SL@ (or the spec's own: " .. META.slash .. ") lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | next | keybind | gcd | why | keep | reset | power")
+    Print("@SL@ (or the spec's own: " .. META.slash .. ") lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | next | keybind | gcd | why | keep | reset | power. @SL@ options opens the settings.")
     return
   end
   ApplyLayout()
@@ -2938,6 +3021,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     -- The small Blizzard icon is off unless asked for again: it used to be on by default.
     if not db.blizzardIconAsked then db.blizzardIconAsked = true; db.showBlizzard = false end
     RecInit()
+    HBR.RegisterSettings()
     events:RegisterEvent("PLAYER_ENTERING_WORLD")
     events:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
     events:RegisterEvent("TRAIT_CONFIG_UPDATED")

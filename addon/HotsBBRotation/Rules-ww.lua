@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[269] = {
     label = "Windwalker Monk",
-    meta = { short = "Windwalker", build = "2026-12-28 #17", slash = "/hbww",
+    meta = { short = "Windwalker", build = "2026-12-28 #18", slash = "/hbww",
       powerType = 3, power = "energy", Power = "Energy",
       rangeName = "Tiger Palm", rangeExtra = { 100784 }, rangeExtraNames = "Blackout Kick",
       overrideExample = "Rising Sun Kick into Rushing Wind Kick" },

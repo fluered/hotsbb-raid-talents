@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[577] = {
     label = "Havoc Demon Hunter",
-    meta = { short = "Havoc DH", build = "2026-12-28 #44", slash = "/hbh",
+    meta = { short = "Havoc DH", build = "2026-12-28 #45", slash = "/hbh",
       powerType = 17, power = "fury", Power = "Fury",
       rangeName = "Chaos Strike", rangeExtra = { 201427 }, rangeExtraNames = "Annihilation",
       overrideExample = "Chaos Strike into Annihilation" },
