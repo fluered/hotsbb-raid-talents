@@ -191,3 +191,17 @@ local w=why(); assert(w:find("marks around my character right now: ",1,true) and
 EV(nil,"SPELL_ACTIVATION_OVERLAY_HIDE",ID.execute)
 assert(why():find("marks around my character right now: none",1,true),"overlay cleared")
 print("    ok: marks around the character")
+do
+  EV(nil,"PLAYER_REGEN_ENABLED"); now=now+30
+  local start=now; I.OnPlayerCast(ID.cleave); now=now+12
+  I.OnPlayerCast(ID.cleave)
+  local left=15-(now-I.State().buffStart.rend_dot)
+  assert(math.abs(left-18)<0.01,"Rend refreshed with 3s left runs 18s, got "..left)
+  now=now+8; I.OnPlayerCast(ID.cleave)
+  left=15-(now-I.State().buffStart.rend_dot)
+  assert(math.abs(left-19.5)<0.01,"Rend refreshed with 10s left keeps only 4.5s, got "..left)
+  now=now+25; I.OnPlayerCast(ID.cleave)
+  left=15-(now-I.State().buffStart.rend_dot)
+  assert(math.abs(left-15)<0.01,"Rend put back after it fell off runs 15s, got "..left)
+  print("    ok: an early Rend refresh keeps up to 4.5s of the old one")
+end

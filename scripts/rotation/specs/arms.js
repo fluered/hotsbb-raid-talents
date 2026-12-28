@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-27 #27",
+  build: "2026-12-27 #28",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -76,7 +76,9 @@ const SPEC = {
     colossus_smash: { gain: ['colossus_smash'], duration: 10, onTarget: true },
     // Rend on the current target, from Rend or Cleave. A target swap is not seen.
     // Blizzard asking for Rend is taken as "it is not on this target".
-    rend_dot: { gain: ['rend', 'cleave'], duration: 15, onTarget: true, goneWhenSuggested: 'rend' },
+    // 15s, and an early refresh keeps up to 4.5s of the old one (measured in the combat log:
+    // left alone after an early refresh it lasts 19-20s).
+    rend_dot: { gain: ['rend', 'cleave'], duration: 15, carry: 4.5, onTarget: true, goneWhenSuggested: 'rend' },
   },
   glows: {
     // One stack and two look the same. In six +10 to +12 dungeons it was at two 13% of the

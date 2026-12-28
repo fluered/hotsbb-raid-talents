@@ -59,7 +59,7 @@ HotsBBArmsWarRules = {
       sweeping_strikes = { gain = { "sweeping_strikes" }, duration = 30 },
       bladestorm = { gain = { "bladestorm" }, duration = 4 },
       colossus_smash = { gain = { "colossus_smash" }, duration = 10, onTarget = true },
-      rend_dot = { gain = { "rend", "cleave" }, duration = 15, goneWhenSuggested = "rend", onTarget = true },
+      rend_dot = { gain = { "rend", "cleave" }, duration = 15, goneWhenSuggested = "rend", onTarget = true, carry = 4.5 },
     },
     glows = {
       sudden_death = { spells = { 163201, 281000 }, max = 2, second = 6, spender = "execute" },

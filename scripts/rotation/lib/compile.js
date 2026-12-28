@@ -304,6 +304,7 @@ function emit(spec, lists, hash) {
     if (b.goneWhenSuggested) f.push(`goneWhenSuggested = ${luaStr(b.goneWhenSuggested)}`);
     if (b.shownBy) f.push(`shownBy = ${luaStr(b.shownBy.glow)}, shownByTalent = ${b.shownBy.talent}, longest = ${b.shownBy.longest}`);
     if (b.onTarget) f.push('onTarget = true');
+    if (b.carry) f.push(`carry = ${b.carry}`);
     if (b.extend) f.push(`extend = { casts = { ${b.extend.casts.map(luaStr).join(', ')} }, seconds = ${b.extend.seconds} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }

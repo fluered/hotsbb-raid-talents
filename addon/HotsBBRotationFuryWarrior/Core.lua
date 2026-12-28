@@ -566,7 +566,10 @@ local function OnPlayerCast(spellID)
     end
     if Contains(buff.gain, token) and (not buff.talent or HasTalent(buff.talent)) then
       buffStacks[name] = math.min(buff.maxStacks or 1, (up and buffStacks[name] or 0) + 1)
-      buffStart[name] = now
+      -- A bleed refreshed early keeps some of what was left (Rend: up to 30% of its
+      -- length), so the new timer starts that much "later".
+      local carry = up and buff.carry and math.min(buff.carry, buff.duration - (now - buffStart[name])) or 0
+      buffStart[name] = now + math.max(0, carry)
     end
   end
   UpdateCounters(token, now)
