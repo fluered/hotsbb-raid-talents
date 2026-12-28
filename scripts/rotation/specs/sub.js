@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsub",
   label: "Subtlety Rogue",
   short: "Sub Rogue",
-  build: "2026-12-28 #1",
+  build: "2026-12-28 #2",
   icon: "Interface\\Icons\\Ability_Stealth",
   power: {
     name: "energy",
@@ -36,6 +36,7 @@ const SPEC = {
   label: 'Subtlety Rogue',
   powerName: 'energy',
   resource: { type: 4, name: 'combo points' },
+  waitForPower: true, // energy comes back fast: show the spell and wait, do not fall to something else
   apl: path.join(__dirname, '..', 'rogue_subtlety.simc'),
   url: 'https://raw.githubusercontent.com/simulationcraft/simc/midnight/ActionPriorityLists/default/rogue_subtlety.simc',
   spells: {
@@ -47,7 +48,7 @@ const SPEC = {
     black_powder: [319175],
     secret_technique: [280719],
     coup_de_grace: [441776],
-    shadow_dance: [185313],
+    shadow_dance: [185313, 185422],
     shadow_blades: [121471],
     vanish: [1856],
     goremaws_bite: [426591],
@@ -93,7 +94,15 @@ const SPEC = {
   // Energy is hidden. When the addon cannot tell, it takes the common case: enough to act.
   // Deathstalker's Mark is not counted yet: a Deathstalker nearly always has more than one
   // stack on the target, so until it is counted the finisher is not held back for it.
-  assume: { 'energy>60': 1, 'energy>=30': 1, 'debuff.deathstalkers_mark.stack>1': 1 },
+  assume: { 'energy>=30': 1, 'debuff.deathstalkers_mark.stack>1': 1 },
+  // The one place this addon leaves the sim's list: out of stealth the sim builds only above
+  // 60 energy. Energy is hidden and no spell costs that much, so the addon cannot tell 45
+  // from 60; the builder is shown whenever it is next, and you wait for the energy.
+  patchApl(text) {
+    const from = 'actions+=/call_action_list,name=build,if=variable.stealth|energy>60';
+    if (text.split(from).length !== 2) throw new Error('the build line has changed in the Subtlety list');
+    return text.replace(from, 'actions+=/call_action_list,name=build');
+  },
   resolve(id, p, ctx) {
     if (id === 'combo_points') return ['res'];
     if (id === 'cp_max_spend') return ['resmax'];
@@ -108,7 +117,8 @@ const SPEC = {
     if (id === 'buff.darkest_night.up') return hidden(ctx, SPEC.talents.darkest_night);
     if (/^debuff\.deathstalkers_mark\.(up|stack)$/.test(id)) return hidden(ctx, SPEC.talents.deathstalkers_mark);
     if (id === 'buff.premeditation.up') return hidden(ctx, SPEC.talents.premeditation);
-    if (id === 'buff.ancient_arts.up') return hidden(ctx, SPEC.talents.ancient_arts_3);
+    // Ancient Arts (12s) draws marks around the character, which the addon is told about.
+    if (id === 'buff.ancient_arts.up') return ['overlay', 1269163, 13];
     if (id === 'buff.supercharge_1.up') return hidden(ctx, SPEC.talents.supercharger);
     if (id === 'buff.lingering_shadow.stack') return hidden(ctx, SPEC.talents.lingering_shadow);
     if (id === 'buff.subterfuge.up') return hidden(ctx, SPEC.talents.subterfuge);

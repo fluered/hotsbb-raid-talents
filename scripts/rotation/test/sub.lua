@@ -26,6 +26,20 @@ usable[ID.shadowstrike]=true; cast('shadow_dance',true); cp=2
 expect('shadowstrike','sim','in Shadow Dance: Shadowstrike')
 cp=7; down[ID.secret_technique]=false
 expect('secret_technique','sim','in Shadow Dance at full combo points: Secret Technique')
+-- Trickster's Shadow Blades waits for Ancient Arts, which shows as marks around the character
+if not DS then
+  down[ID.shadow_dance]=false; down[ID.shadow_blades]=false; now=now+10; cp=7
+  local id=I.Evaluate(true); assert(I.TokenFor(id)~='shadow_blades','no mark event yet: Shadow Blades not certain')
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',1269163,656728,'TOP',1)
+  expect('shadow_blades','sim','Ancient Arts mark showing, dance ready, full combo points: Shadow Blades')
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE')
+  id=I.Evaluate(true); assert(I.TokenFor(id)~='shadow_blades','mark gone: no Shadow Blades')
+  print('    ok: Shadow Blades follows the Ancient Arts mark')
+  down[ID.shadow_dance]=true; down[ID.shadow_blades]=true
+end
+-- short of energy: the builder stays on the icon
+cp=0; usable[ID.backstab]='short'; usable[ID.shadowstrike]=false; now=now+10; blizz=ID.shadow_dance
+expect('backstab','sim','short of energy: Backstab stays, no jump to Blizzard\'s pick'); usable[ID.backstab]=nil; blizz=nil
 -- hidden combo points: nothing certain is claimed
 UnitPower=function(u,t) if t==4 then return 'SECRET' end return rp end
 issecretvalue=function(v) return v=='SECRET' end

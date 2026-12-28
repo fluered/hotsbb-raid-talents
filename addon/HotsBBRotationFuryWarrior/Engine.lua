@@ -166,6 +166,7 @@ eval = function(node, env, token)
   elseif kind == "res" then return env.resource()
   elseif kind == "resmax" then return env.resourceMax()
   elseif kind == "stealth" then return fromTruth(env.stealthed())
+  elseif kind == "overlay" then return fromTruth(env.overlay(node[2], node[3]))
   elseif kind == "power" then return env.power()
   elseif kind == "deficit" then
     local lo, hi = env.power()

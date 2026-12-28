@@ -31,7 +31,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-28 #26"
+local BUILD = "Prot Warrior 2026-12-28 #27"
 
 local DEFAULTS = {
   enabled = true,
@@ -1009,6 +1009,7 @@ local glowSeen = {}      -- [spellID] = true while a glow-show event stands for 
 -- The marks the game draws around my character for a proc (spell activation overlays). Which
 -- sides are lit may say how many stacks a proc has, so they are noted for /hbr why and the
 -- fight recording until that is known.
+local overlaySeen = false -- any mark event at all this session
 local overlayNow = {}    -- [spellID or "?"] = { where = { "LEFT", ... }, at = time }
 local overlayLog = {}    -- newest first
 local function ShowText(v) local ok, t = pcall(tostring, v) return ok and t or "?" end
@@ -1019,6 +1020,7 @@ local function OverlayEvent(shown, ...)
   local id = plain((select(1, ...)))
   local key = id or "?"
   local text = ("%s %s (%s)"):format(shown and "on" or "off", id and (SpellName(id) or id) or "?", table.concat(parts, ", "))
+  overlaySeen = true
   if shown then
     overlayNow[key] = overlayNow[key] or { where = {} }
     table.insert(overlayNow[key].where, parts[3] or "?")
@@ -1393,6 +1395,14 @@ local function BuildEnv(blizzardToken, ending)
     if type(m) == "number" and m > 0 then return m, m end
     return 5, 7
   end
+  -- A buff the game draws marks around the character for (Ancient Arts): up while the mark
+  -- is. The "off" events come with no name, so the mark is also dropped after its length.
+  function env.overlay(spellID, longest)
+    if not overlaySeen then return nil end -- no mark event yet this session: cannot tell
+    local o = overlayNow[spellID]
+    if o and o.at and GetTime() - o.at < (longest or 30) then return true end
+    return false
+  end
   function env.stealthed()
     if not IsStealthed then return nil end
     local ok, v = pcall(IsStealthed)
@@ -1507,7 +1517,10 @@ local function BuildEnv(blizzardToken, ending)
       -- (Felblade while Vengeful Retreat's leap is still in the air).
       local during = rules.usableDuring and rules.usableDuring[token]
       local soon = during and select(2, env.buffRemains(during)) > 0
-      if (soon or plain(C_Spell.IsSpellUsable(id))) and not ShortOfPower(id) then
+      -- With energy, being a little short is over in a moment: the spell stays on the icon.
+      local short = ShortOfPower(id)
+      if rules.waitForPower and short then return true end
+      if (soon or plain(C_Spell.IsSpellUsable(id))) and not short then
         local depleted = ReadCooldown(id)
         -- Coming off cooldown before the GCD ends counts: it is there for the next press.
         if not depleted or ExactCooldown(token, id).ready then return true end
