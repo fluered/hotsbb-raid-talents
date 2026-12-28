@@ -139,3 +139,21 @@ do
   assert(t:find("Spell999001 (999001) glowed: 1 on, 0 off", 1, true), "glow listed")
   n = n + 1; print("    ok: the report lists button swaps and glows")
 end
+
+-- Hack and Slash: the Raging Blow button lit after a Rampage. Thane presses the lit Raging
+-- Blow before Bloodthirst. (Slayer's one rule for it sits under rules that already take Rampage
+-- whenever it is affordable, so there it changes nothing.)
+if THANE then
+  known[383877]=true; reload(); over={}; for k in pairs(down) do down[k]=nil end; for k in pairs(glow) do glow[k]=nil end
+  units=1; melee={}; usable[ID.execute]=false
+  for _, t in ipairs({'avatar','recklessness','odyns_fury','thunder_clap'}) do down[ID[t]]=true end
+  I.OnPlayerCast(ID.rampage); now=now+1.2; usable[ID.rampage]='short' -- enraged, rage spent
+  local before = I.TokenFor((I.Evaluate(true)))
+  glow[ID.raging_blow]=true; EV(nil, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", ID.raging_blow)
+  local id, source = I.Evaluate(true); local lit = id and I.TokenFor(id)
+  print('    Hack and Slash: nothing lit ' .. tostring(before) .. ', Raging Blow lit ' .. tostring(lit) .. ' (' .. tostring(source) .. ')')
+  assert(before ~= 'raging_blow', 'nothing lit: not Raging Blow first, got ' .. tostring(before))
+  assert(lit == 'raging_blow' and source == 'sim', 'Hack and Slash lit: the free Raging Blow, got ' .. tostring(lit) .. ' (' .. tostring(source) .. ')')
+  glow[ID.raging_blow]=nil; EV(nil, "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE", ID.raging_blow)
+  usable[ID.rampage]=nil; known[383877]=nil; reload(); n = n + 1
+end

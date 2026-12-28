@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hbfu",
   label: "Fury Warrior",
   short: "Fury Warrior",
-  build: "2026-12-28 #44",
+  build: "2026-12-28 #45",
   icon: "Interface\\Icons\\Ability_Warrior_InnerRage",
   power: {
     name: "rage",
@@ -79,6 +79,10 @@ const SPEC = {
     thunder_blast: { spells: [435222], max: 2, override: { bases: [6343], to: 435222 } },
     bloodbath: { spells: [], max: 1, override: { bases: [23881], to: 335096 }, buff: 'recklessness' },
     crushing_blow: { spells: [], max: 1, override: { bases: [85288], to: 335097 }, buff: 'recklessness' },
+    // Hack and Slash: a Rampage may reset Raging Blow, and the button (Crushing Blow in
+    // Recklessness) lights up until the next one uses it. Seen in game 2026-12-28: the glows
+    // came after Rampages and went out on the Raging Blow / Crushing Blow presses.
+    hack_and_slash: { spells: [85288, 335097], max: 1 },
   },
   // Whirlwind's cleave charges (Improved Whirlwind): Whirlwind and Thunder Clap fill them,
   // each single-target strike uses one.
@@ -124,6 +128,7 @@ const SPEC = {
   // were at 100 or more, so affordable is taken to mean the Recklessness Rampage line applies.
   assume: { 'rage>=100': 1 },
   resolve(id, p, ctx) {
+    if (id === 'buff.hack_and_slash.up') return ['and', ['talent', SPEC.talents.hack_and_slash], ['ge', ['glow', 'hack_and_slash'], ['num', 1]]];
     if (id === 'variable.execute_phase') return ['latched', 'execute', 'sudden_death'];
     if (id === 'buff.fury_mid2_4pc_crit.stack') return ctx.unk(); // a set bonus the addon cannot see
   },
