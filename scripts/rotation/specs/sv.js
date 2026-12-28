@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbsv",
   label: "Survival Hunter",
   short: "Survival Hunter",
-  build: "2026-12-28 #25",
+  build: "2026-12-28 #26",
   icon: "Interface\\Icons\\Ability_Hunter_Camouflage",
   power: { name: "focus", Name: "Focus", type: 2 },
   rangeExtra: [],
@@ -102,6 +102,10 @@ const SPEC = {
   },
   // Cooldowns worth saving for the next pull: passed over twice, the icon moves on and
   // shows them small beside it.
+  // The two presses likely to follow the icon's spell. Nothing else is pressed while
+  // Boomstick fires.
+  forecast: true,
+  channels: { boomstick: 3 },
   holdable: ['takedown', 'boomstick'],
   skipLists: ['precombat', 'cds', 'trinkets'],
   ignoredActions: ['auto_attack', 'retarget', 'use_item', 'use_items', 'potion', 'invoke_external_buff',

@@ -31,7 +31,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-28 #34"
+local BUILD = "Prot Warrior 2026-12-28 #35"
 
 local DEFAULTS = {
   enabled = true,
@@ -1759,6 +1759,27 @@ local function ForecastEnv(base, presses, ago, wait)
     local out = {}
     for k, v in pairs(cd) do out[k] = v end
     local pressed = pressedAgo(token)
+    local max = cd.maxCharges or 1
+    if max > 1 and cd.charges then
+      -- Charges: each press takes one, and they come back at the rate seen now (or, from
+      -- full, at the length of one recharge).
+      local used = 0
+      for _, t in ipairs(presses) do if t == token then used = used + 1 end end
+      local recharge = cd.fullRecharge and cd.charges < max and cd.fullRecharge / (max - cd.charges) or nil
+      local gained = 0
+      if recharge and recharge > 0 then
+        gained = ahead / recharge
+      elseif pressed then
+        recharge = ForecastCooldown(token)
+        if recharge and recharge > 0 then gained = pressed / recharge else recharge = nil end
+      end
+      local c = math.max(0, math.min(max, cd.charges - used + gained))
+      out.charges, out.depleted, out.recharging = c, c < 1, c < max
+      out.fullRecharge = recharge and (max - c) * recharge or (c >= max and 0 or nil)
+      out.remains = c >= 1 and 0 or (recharge and (1 - c) * recharge or nil)
+      if pressed then out.sinceCast = pressed elseif cd.sinceCast then out.sinceCast = cd.sinceCast + ahead end
+      return out
+    end
     if pressed then
       local length = ForecastCooldown(token)
       out.sinceCast = pressed

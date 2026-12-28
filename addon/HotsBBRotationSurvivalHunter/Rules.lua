@@ -28,6 +28,8 @@ HotsBBSurvHuntRules = {
     aliases = {  },
     noWait = {  },
     usableDuring = {  },
+    forecast = true,
+    channels = { boomstick = 3 },
     altSpell = {  },
     counters = {
       tip_of_the_spear = { max = 3, duration = 10,

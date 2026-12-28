@@ -5,9 +5,13 @@ known={[259489]=true,[186270]=true,[259495]=true,[1250646]=true,[1261193]=true,[
 reload()
 local t=why(); assert(t:find('Survival Hunter reads',1,true) and t:find('tip_of_the_spear',1,true),'report')
 local function tip(lo,hi,msg) local c=I.State().counters.tip_of_the_spear or {lo=0,hi=0}; assert(c.lo==lo and c.hi==hi,msg..': Tip of the Spear '..c.lo..'-'..c.hi) end
+local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and I.TokenFor(f[1]))..', '..tostring(f[2] and I.TokenFor(f[2])) end
 if PL then
+  charges[ID.kill_command]={currentCharges=2,maxCharges=2,cooldownStartTime=0,cooldownDuration=5}
+  local got=ahead(ID.kill_command); assert(got=='kill_command, takedown','forecast at the pull: got '..got); n=n+1
   expect('kill_command','sim','pull: Kill Command for Tip of the Spear before Takedown'); cast('kill_command'); tip(1,1,'one Kill Command')
-  expect('kill_command','sim','second Kill Command, to 2 stacks'); cast('kill_command'); tip(2,2,'two Kill Commands')
+  expect('kill_command','sim','second Kill Command, to 2 stacks'); got=ahead(ID.kill_command); assert(got=='takedown, kill_command','forecast after one Kill Command: got '..got); n=n+1; tip(1,1,'the forecast leaves the count alone'); cast('kill_command'); tip(2,2,'two Kill Commands')
+  got=ahead(ID.takedown); assert(got=='kill_command, wildfire_bomb','forecast after Takedown: got '..got); n=n+1; charges[ID.kill_command]=nil
   expect('takedown','sim','Takedown with Tip of the Spear up'); cast('takedown',true); tip(1,1,'Takedown used one')
   expect('kill_command','sim','Stampede! readied a beast: Kill Command'); cast('kill_command'); tip(2,2,'and back to 2')
   expect('wildfire_bomb','sim','Wildfire Bomb with Tip of the Spear'); cast('wildfire_bomb',true); tip(1,1,'bomb used one')
