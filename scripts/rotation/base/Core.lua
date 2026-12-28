@@ -54,7 +54,8 @@ local talents = {}     -- [spellID] = true for every talent taken
 local snapshot = {}    -- [token] = { duration = seconds, maxCharges = n }, measured out of combat
 local gcdMax = 1.5
 local lastCast = {}    -- [token] = GetTime() of my last successful cast
-local castBegan = {} -- .token, .at: the cast in progress or just finished
+local castBegan = {} -- the cast in progress or just finished: .token, .at, .ends, .shown (the icon when it began), .open, .empower, .guid
+local afterEmpower = {} -- [token] = what the icon showed would follow that empowered spell, worked out before it was held
 local history = {}     -- my recent rotation casts for @SL@ why, newest first
 local frame            -- the icon
 local shownLog = {}    -- what the icon showed and since when, newest first
@@ -628,9 +629,12 @@ local function OnPlayerCast(spellID)
   -- with the press before, so judge this one by what the icon shows now.
   if now - began > 0.3 then began = now end
   -- A spell with a cast time was "pressed" when its cast began.
-  if castBegan.token == token and now - castBegan.at < 8 then began = castBegan.at end
+  local atStart = castBegan.token == token and now - castBegan.at < 8 and castBegan.shown or nil
+  if atStart then began = castBegan.at end
+  if castBegan.token == token and not castBegan.empower then castBegan.open = false end
   for _, shown in ipairs(shownLog) do
-    if shown.since < began - 0.02 then
+    if atStart then shown = atStart end
+    if atStart or shown.since < began - 0.02 then
       press.shown, press.source, press.targets = shown.label, shown.source, shown.targets
       press.shownFor = began - shown.since
       break
@@ -1108,6 +1112,13 @@ local GlowStacksRaw
 local function GlowStacks(name)
   local lo, hi = GlowStacksRaw(name)
   local glow = rules.glows and rules.glows[name]
+  -- A proc the game draws one mark around the character for per stack (Essence Burst): the
+  -- marks that are lit are the stacks. Only believed while the button glows too.
+  if glow and glow.marks and overlaySeen and lo > 0 then
+    local n = 0
+    for _, id in ipairs(glow.marks) do if overlayNow[id] then n = n + 1 end end
+    if n > 0 then return n, n end
+  end
   if not glow or not glow.second then return lo, hi end
   if hi == 0 then glowOneAt[name] = nil return lo, hi end
   if lo == 0 then return lo, hi end -- may or may not be up: nothing to time
@@ -1582,7 +1593,7 @@ end
 
 -- A spell with a cast time is as good as pressed while it is being cast: the icon shows
 -- what follows it, read as of the end of the cast (see WrapForCast, after ForecastEnv).
-local WrapForCast, CastingNow
+local WrapForCast, CastingNow, AfterEmpower
 local function Env(blizzardToken, ending)
   local env = BuildEnv(blizzardToken, ending)
   return WrapForCast and WrapForCast(env) or env
@@ -1642,7 +1653,18 @@ end
 -- without it, and the cooldown goes in the small icon instead (savedShown).
 local function Evaluate(wantTrace)
   savedSkip, savedShown = false, nil
+  -- While an empowered spell is being held the game calls everything else unusable, so
+  -- nothing read now says what comes next: show what was worked out before the hold.
+  if rules and rules.casts then
+    local token, _, held = CastingNow()
+    local after = held and afterEmpower[token]
+    if after and GetTime() - after.at < 8 then return after.id, "sim", after.line, BlizzardPick() end
+  end
   local id, source, line, blizzardID, trace = EvaluateOnce(wantTrace)
+  if rules and rules.casts and id and line and line.empower and not select(3, CastingNow()) then
+    local token = TokenFor(id)
+    if token then AfterEmpower(token, line) end
+  end
   local token = id and next(saved) and TokenFor(id)
   if token and saved[token] then
     savedSkip = true
@@ -1882,6 +1904,23 @@ end
 -- once its cast is on record: from then on the timers and counts already include it.
 CastingNow = function()
   if not (rules and rules.casts) then return nil end
+  local c = castBegan
+  if c.open and c.token then
+    local now = GetTime()
+    -- An empowered spell is on record from the moment it starts; it is still being held.
+    if c.empower then
+      if now - c.at <= 4.5 then return c.token, 0, true end
+      c.open = false
+    elseif lastCast[c.token] and lastCast[c.token] >= c.at - 0.1 then
+      c.open = false
+    elseif now <= (c.ends or c.at + 3) + 1 then
+      -- The client's cast bar ends a moment before the server confirms the cast: until
+      -- then the cast is still the one in progress.
+      return c.token, math.max(0, (c.ends or now) - now)
+    else
+      c.open = false
+    end
+  end
   local startMS, endMS, spellID
   local ok = pcall(function()
     local name, _, _, s, e, _, _, _, id = UnitCastingInfo("player")
@@ -1904,14 +1943,24 @@ CastingNow = function()
 end
 
 WrapForCast = function(env)
-  local token, left = CastingNow()
-  if not token then return env end
+  local token, left, held = CastingNow()
+  if not token or held then return env end
   local wait = plain((GCDLeft())) or 0
   local out = ForecastEnv(env, { token }, { math.max(0, left - wait) }, wait)
   -- Blizzard's suggestion is for the moment before this cast lands.
   rawset(out, "blizzard", false)
   rawset(out, "casting", token)
   return out
+end
+
+AfterEmpower = function(token, line)
+  local ok, id2, line2 = pcall(function()
+    local wait = plain((GCDLeft())) or 0
+    local fenv = ForecastEnv(BuildEnv(nil), { token }, { (gcdLength or gcdMax) * 0.5 * (line.empower or 1) }, wait)
+    local result = Engine.Recommend(rules, fenv, {})
+    if result and rules.spells[result.spell] then return rules.spells[result.spell][1], result.line end
+  end)
+  afterEmpower[token] = ok and id2 and { id = id2, line = line2, at = GetTime() } or nil
 end
 
 local function Forecast(firstID)
@@ -2767,10 +2816,30 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
   elseif event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_EMPOWER_START" then
     local id = plain(arg3)
     local token = id and rules and idToToken[id]
-    if token then castBegan.token, castBegan.at = token, GetTime() end
+    if token then
+      local c = castBegan
+      c.token, c.at, c.shown, c.guid, c.open = token, GetTime(), shownLog[1], plain(arg2), true
+      c.empower = event == "UNIT_SPELLCAST_EMPOWER_START"
+      c.ends = nil
+      pcall(function()
+        local name, _, _, _, e = UnitCastingInfo("player")
+        e = name and plain(e)
+        if type(e) == "number" then c.ends = e / 1000 end
+      end)
+    end
     if rules and rules.casts then Refresh() end
   elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED"
     or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+    local c = castBegan
+    if event == "UNIT_SPELLCAST_EMPOWER_STOP" then
+      if c.empower then c.open = false end
+    elseif event == "UNIT_SPELLCAST_FAILED" then
+      -- A press that fails while something else is being cast says nothing about that cast.
+      local guid = plain(arg2)
+      if not c.empower and guid and guid == c.guid then c.open = false end
+    elseif not c.empower then
+      c.open = false
+    end
     if rules and rules.casts then Refresh() end
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()

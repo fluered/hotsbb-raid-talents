@@ -19,7 +19,7 @@ HotsBBAugRules = {
       deep_breath = { 357210, 433874, 1236943 },
       tip_the_scales = { 370553 },
       time_skip = { 404977 },
-      living_flame = { 361469 },
+      living_flame = { 361469, 431443 },
       azure_strike = { 362969 },
     },
     learned = { breath_of_eons = 403631, time_skip = 404977, tip_the_scales = 370553, upheaval = 396286, prescience = 409311, ebon_might = 395152 },
@@ -44,7 +44,7 @@ HotsBBAugRules = {
       leaping_flames = { gain = { "fire_breath" }, duration = 30, lose = { "living_flame" }, talent = 369939 },
     },
     glows = {
-      essence_burst = { spells = { 395160 }, max = 2 },
+      essence_burst = { spells = { 395160 }, max = 2, marks = { 392268, 361519 } },
     },
     lists = {
       default = {

@@ -39,3 +39,67 @@ else
   local before=I.State and I.State().buffs and I.State().buffs.ebon_might_self
   assert(why():find('ebon_might_self:',1,true),'Ebon Might in the report')
 end
+
+-- ── What the first session in the game showed ──
+GetSpellBaseCooldown = function(id) if id == ID.fire_breath or id == ID.upheaval or id == ID.ebon_might then return 30000 end return 0 end
+do
+  local function fresh()
+    reload(); now = now + 100
+    for k in pairs(down) do down[k] = nil end
+    for k in pairs(glow) do glow[k] = nil end
+  end
+  -- The client's cast bar ends before the server confirms: the icon does not flip back.
+  fresh()
+  down[ID.breath_of_eons] = true; down[ID.deep_breath] = true -- a Chronowarden would open with the breath
+  expect("ebon_might", "sim", "Ebon Might on the icon")
+  I.Refresh()
+  local s = now
+  casting = { id = ID.ebon_might, s = s, e = s + 1.5 }
+  EV(nil, "UNIT_SPELLCAST_START", "player", "cast-1", ID.ebon_might)
+  local during = I.TokenFor((I.Evaluate(true)))
+  assert(during ~= "ebon_might", "while casting Ebon Might the icon has moved on")
+  now = s + 1.55; casting = nil -- the bar is gone, the confirmation has not come yet
+  local gap = I.TokenFor((I.Evaluate(true)))
+  assert(gap == during, "between the end of the bar and the confirmation the icon stays on " .. tostring(during) .. ", got " .. tostring(gap))
+  cast("ebon_might", 30)
+  EV(nil, "UNIT_SPELLCAST_STOP", "player", "cast-1", ID.ebon_might)
+  print("    ok: no flip back to Ebon Might just before its cast lands")
+  -- The press is judged by the icon as it was when the cast began.
+  local w = why()
+  assert(w:find("ebon_might; icon: ebon_might", 1, true), "the Ebon Might press is judged against the icon at the start of its cast: " .. tostring(w:match("[^\n]*ago  ebon_might;[^\n]*")))
+  print("    ok: a cast is judged by the icon it began under")
+
+  -- While an empowered spell is held nothing else reads as usable: the icon shows what
+  -- was worked out before the hold.
+  down[ID.tip_the_scales] = true; down[ID.time_skip] = true; down[ID.prescience] = true
+  local tok, _, line = I.TokenFor((I.Evaluate(true))), nil, select(3, I.Evaluate(true))
+  assert(tok == "fire_breath" or tok == "upheaval", "an empowered spell is on the icon, got " .. tostring(tok))
+  local held = tok
+  EV(nil, "UNIT_SPELLCAST_EMPOWER_START", "player", "cast-2", ID[held])
+  cast(held, 30)
+  local saved = {}
+  for id, v in pairs(usable) do saved[id] = v end
+  for _, ids in pairs(I.State().rules.spells) do for _, id in ipairs(ids) do usable[id] = false end end
+  local shown = I.TokenFor((I.Evaluate(true)))
+  assert(shown and shown ~= held, "while " .. held .. " is held the icon shows what follows, got " .. tostring(shown))
+  for _, ids in pairs(I.State().rules.spells) do for _, id in ipairs(ids) do usable[id] = saved[id] end end
+  EV(nil, "UNIT_SPELLCAST_EMPOWER_STOP", "player", "cast-2", ID[held])
+  print("    ok: while " .. held .. " is held the icon shows " .. shown)
+
+  -- Essence Burst: one mark is one stack, two marks are two.
+  fresh()
+  cast("ebon_might", 30)
+  glow[ID.eruption] = true
+  EV(nil, "SPELL_ACTIVATION_OVERLAY_SHOW", 392268, 1, "LEFT", 1)
+  assert(why():find("essence_burst:[^\n]*stacks 1 to 1"), "one mark is one stack: " .. tostring(why():match("essence_burst:[^\n]*")))
+  EV(nil, "SPELL_ACTIVATION_OVERLAY_SHOW", 361519, 1, "RIGHT", 1)
+  assert(why():find("essence_burst:[^\n]*stacks 2 to 2"), "two marks are two stacks: " .. tostring(why():match("essence_burst:[^\n]*")))
+  EV(nil, "SPELL_ACTIVATION_OVERLAY_HIDE", 361519)
+  EV(nil, "SPELL_ACTIVATION_OVERLAY_HIDE", 392268)
+  glow[ID.eruption] = nil
+  print("    ok: Essence Burst stacks are read from the marks")
+
+  -- Chrono Flames is Living Flame.
+  assert(I.TokenFor(431443) == "living_flame", "Chrono Flames counts as Living Flame")
+  print("    ok: Chrono Flames is Living Flame")
+end

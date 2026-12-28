@@ -325,6 +325,7 @@ function emit(spec, lists, hash) {
     if (g.override) f.push(`override = { bases = { ${g.override.bases.join(', ')} }, to = ${g.override.to}${g.override.any ? ', any = true' : ''} }`);
     if (g.buff) f.push(`buff = ${luaStr(g.buff)}`);
     if (g.second) f.push(`second = ${g.second}, spender = ${luaStr(g.spender)}`);
+    if (g.marks) f.push(`marks = { ${g.marks.join(', ')} }`);
     out.push(`      ${luaKey(k)} = { ${f.join(', ')} },`);
   }
   out.push('    },');

@@ -16,7 +16,7 @@ const ADDON = {
   slash: "hbaug",
   label: "Augmentation Evoker",
   short: "Augmentation",
-  build: "2026-12-28 #1",
+  build: "2026-12-28 #2",
   icon: "Interface\\Icons\\ClassIcon_Evoker_Augmentation",
   power: { name: "mana", Name: "Mana", type: 0 },
   rangeExtra: [],
@@ -44,7 +44,7 @@ const SPEC = {
     deep_breath: [357210, 433874, 1236943],
     tip_the_scales: [370553],
     time_skip: [404977],
-    living_flame: [361469],
+    living_flame: [361469, 431443], // 431443: Chrono Flames, what the button is for a Chronowarden
     azure_strike: [362969],
   },
   talents: {
@@ -79,7 +79,8 @@ const SPEC = {
   },
   // Essence Burst makes Eruption free: the button lights up. One stack or two looks the same.
   glows: {
-    essence_burst: { spells: [395160], max: 2 },
+    // One mark around the character at one stack (392268), a second one at two (361519).
+    essence_burst: { spells: [395160], max: 2, marks: [392268, 361519] },
   },
   counters: {},
   // Spells only some builds have. The client calls them usable even when not learned.
