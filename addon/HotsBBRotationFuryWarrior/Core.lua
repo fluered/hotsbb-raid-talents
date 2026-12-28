@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-28 #27"
+local BUILD = "Fury Warrior 2026-12-28 #28"
 
 local DEFAULTS = {
   enabled = true,
@@ -1211,6 +1211,12 @@ local function ProbeReport()
   local out = {}
   if not rules then return out end
   out[#out + 1] = "Fury Warrior reads (what the game lets the addon see right now):"
+  if rules.resourceType then
+    local v, m = plain(UnitPower("player", rules.resourceType)), plain(UnitPowerMax("player", rules.resourceType))
+    local s = IsStealthed and select(2, pcall(IsStealthed))
+    out[#out + 1] = ("  %s: %s of %s; stealthed: %s"):format(rules.resourceName or "resource", v == nil and "hidden" or tostring(v),
+      m == nil and "hidden" or tostring(m), plain(s) == nil and "hidden" or tostring(plain(s)))
+  end
   for _, name in ipairs(SortedKeys(rules.glows or {})) do
     local glow = rules.glows[name]
     local parts = {}
@@ -1373,6 +1379,28 @@ local function BuildEnv(blizzardToken, ending)
     return u
   end
   function env.power() local lo, hi = PowerRange(); return lo, hi end
+  -- A class resource the game lets addons read in combat (combo points): the exact number.
+  function env.resource()
+    local t = rules.resourceType
+    local v = t and plain(UnitPower("player", t))
+    if type(v) == "number" then return v, v end
+    local _, hi = env.resourceMax()
+    return 0, hi
+  end
+  function env.resourceMax()
+    local t = rules.resourceType
+    local m = t and plain(UnitPowerMax("player", t))
+    if type(m) == "number" and m > 0 then return m, m end
+    return 5, 7
+  end
+  function env.stealthed()
+    if not IsStealthed then return nil end
+    local ok, v = pcall(IsStealthed)
+    if not ok then return nil end
+    v = plain(v)
+    if v == nil then return nil end
+    return v and true or false
+  end
   function env.powerMax() return PowerMax() end
   function env.counter(name) return CounterRange(name) end
   function env.buffStacks(name)

@@ -259,6 +259,7 @@ function emit(spec, lists, hash) {
   out.push(`    source = ${luaStr(spec.url)},`);
   out.push(`    aplHash = ${luaStr(hash)},`);
   if (spec.rangeSpell) out.push(`    rangeSpell = ${spec.rangeSpell},`);
+  if (spec.resource) out.push(`    resourceType = ${spec.resource.type}, resourceName = ${luaStr(spec.resource.name)},`);
   if (spec.pet) out.push(`    pet = { radius = ${spec.pet.radius}, memory = ${spec.pet.memory} },`);
   if (spec.atNextPress) out.push(`    atNextPress = { buff = ${luaStr(spec.atNextPress.buff)}, spell = ${luaStr(spec.atNextPress.spell)}, label = ${luaStr(spec.atNextPress.label)} },`);
   out.push(`    powerAnchors = { ${spec.powerAnchors.map(a => `{ spell = ${a.spell}, cost = ${a.cost}${a.talent ? `, talent = ${a.talent}` : ''}${a.freeGlow ? `, freeGlow = ${luaStr(a.freeGlow)}` : ''}${a.onlyBelow ? ', onlyBelow = true' : ''} }`).join(', ')} },`);
