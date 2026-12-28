@@ -12,7 +12,7 @@ const ADDON = {
   slash: "hbh",
   label: "Havoc Demon Hunter",
   short: "Havoc DH",
-  build: "2026-12-28 #35",
+  build: "2026-12-28 #36",
   icon: "Interface\\Icons\\Ability_DemonHunter_ChaosStrike",
   power: {
     name: "fury",

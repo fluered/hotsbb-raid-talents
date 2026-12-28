@@ -1671,8 +1671,11 @@ end
 
 -- presses: the tokens pressed between now and the moment asked about, in order.
 -- ago[i]: how long before that moment press i was made.
-local function ForecastEnv(base, presses, ago)
+-- wait: what is left of the GCD running now. The cooldown readings are already as of the
+-- next press; buffs and my own cast times are as of now.
+local function ForecastEnv(base, presses, ago, wait)
   local n, ahead = #presses, ago[1]
+  wait = wait or 0
   local env = setmetatable({}, { __index = base })
 
   -- A button and the spell it turns into share one cooldown.
@@ -1697,7 +1700,7 @@ local function ForecastEnv(base, presses, ago)
     local buff = rules.buffs[name]
     if not buff or (buff.talent and not HasTalent(buff.talent)) then return 0, 0 end
     local lo, hi = base.buffRemains(name)
-    lo, hi = math.max(0, lo - ahead), math.max(0, hi - ahead)
+    lo, hi = math.max(0, lo - ahead - wait), math.max(0, hi - ahead - wait)
     for i, t in ipairs(presses) do
       if Contains(buff.lose, t) then lo, hi = 0, 0 end
       if Contains(buff.gain, t) then
@@ -1782,11 +1785,14 @@ local function ForecastEnv(base, presses, ago)
         if out.fullRecharge == 0 then out.charges, out.depleted, out.recharging = out.maxCharges, false, false end
       end
       -- On cooldown with the time left hidden: go by when I pressed it.
-      if cd.depleted and not cd.remains and cd.sinceCast and (cd.maxCharges or 1) <= 1 then
+      -- Only for the short cooldowns the spec names: the length the game gives for a long
+      -- one leaves out what talents take off it.
+      if cd.depleted and not cd.remains and cd.sinceCast and (cd.maxCharges or 1) <= 1
+        and rules.forecastHasted and rules.forecastHasted[token] then
         local length = ForecastCooldown(token)
         -- (Not when my timing says it should be back already: then I do not know.)
         if length > cd.sinceCast then
-          out.remains = math.max(0, length - cd.sinceCast - ahead)
+          out.remains = math.max(0, length - cd.sinceCast - wait - ahead)
           if out.remains <= 0.3 then out.remains, out.depleted, out.recharging = 0, false, false end
         end
       end
@@ -1846,6 +1852,8 @@ local function Forecast(firstID)
   local presses, out = { first }, {}
   local ok, err = pcall(function()
     local base = BuildEnv(nil)
+    -- The icon's spell is pressed when the GCD running now ends, not now.
+    local wait = plain((GCDLeft())) or 0
     for step = 1, 2 do
       UpdateCounters(presses[#presses], GetTime())
       local ago, total = {}, 0
@@ -1853,12 +1861,12 @@ local function Forecast(firstID)
         total = total + math.max(gcd, rules.channels and rules.channels[presses[i]] or 0)
         ago[i] = total
       end
-      local fenv = ForecastEnv(base, presses, ago)
+      local fenv = ForecastEnv(base, presses, ago, wait)
       local result = Engine.Recommend(rules, fenv, {})
       if not (result and rules.spells[result.spell]) and fenv.locked then
         -- Nothing to press until the spin ends: look at the moment it does.
         for i = 1, #ago do ago[i] = ago[i] + fenv.locked end
-        result = Engine.Recommend(rules, ForecastEnv(base, presses, ago), {})
+        result = Engine.Recommend(rules, ForecastEnv(base, presses, ago, wait), {})
       end
       if not result or not rules.spells[result.spell] then break end
       out[step] = rules.spells[result.spell][1]

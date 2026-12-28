@@ -43,7 +43,7 @@ HotsBBArmsWarRules = {
     usableDuring = {  },
     forecast = true,
     forecastHasted = { cleave = true, mortal_strike = true, overpower = true },
-    forecastOnly = { bladestorm = { "storm_bolt", "wrecking_throw" } },
+    forecastOnly = { bladestorm = { "storm_bolt" } },
     autoCast = { mortal_strike = { after = "bladestorm", seconds = 6, hasted = true } },
     altSpell = {  },
     counters = {

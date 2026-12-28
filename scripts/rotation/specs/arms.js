@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-28 #37",
+  build: "2026-12-28 #38",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -132,7 +132,7 @@ const SPEC = {
   // The two small icons below the main one: what is likely to follow it.
   forecast: true,
   forecastHasted: ['cleave', 'mortal_strike', 'overpower'], // cooldowns that haste shortens
-  forecastOnly: { bladestorm: ['storm_bolt', 'wrecking_throw'] }, // all that can be pressed while it spins
+  forecastOnly: { bladestorm: ['storm_bolt'] }, // all that can be pressed while it spins
   holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear', 'sweeping_strikes'],
   // Bladestorm (Ravager, Demolish) belongs inside Colossus Smash: while that is saved they wait too.
   // On one or two targets only, as in the sim: on three or more it uses them whenever ready.
