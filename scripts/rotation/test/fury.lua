@@ -150,7 +150,8 @@ if THANE then
   I.OnPlayerCast(ID.rampage); now=now+1.2; usable[ID.rampage]='short' -- enraged, rage spent
   local before = I.TokenFor((I.Evaluate(true)))
   glow[ID.raging_blow]=true; EV(nil, "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", ID.raging_blow)
-  local id, source = I.Evaluate(true); local lit = id and I.TokenFor(id)
+  blizz=ID.bloodthirst -- as in the game, Blizzard always has a pick
+  local id, source = I.Evaluate(true); local lit = id and I.TokenFor(id); blizz=nil
   print('    Hack and Slash: nothing lit ' .. tostring(before) .. ', Raging Blow lit ' .. tostring(lit) .. ' (' .. tostring(source) .. ')')
   assert(before ~= 'raging_blow', 'nothing lit: not Raging Blow first, got ' .. tostring(before))
   assert(lit == 'raging_blow' and source == 'sim', 'Hack and Slash lit: the free Raging Blow, got ' .. tostring(lit) .. ' (' .. tostring(source) .. ')')
