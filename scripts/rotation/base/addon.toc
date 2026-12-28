@@ -1,13 +1,13 @@
 ## Interface: 120100, 120105, 120107
-## Title: HotsBB Rotation - @SHORT@
-## Notes: Next-cast icon for @LABEL@. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. @SL@
+## Title: HotsBB Rotation
+## Notes: Next-cast icon for @SPECS@. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbr
 ## Author: HotsBB
-## Version: 0.1.0
-## IconTexture: @ICON@
+## Version: @VERSION@
+## IconTexture: Interface\Icons\Ability_Hunter_BeastCall
 ## SavedVariables: @PFX@DB
 ## X-Website: https://hotsbbtalents.io
 ## X-Category: Class
 
-Rules.lua
+@RULESFILES@
 Engine.lua
 Core.lua

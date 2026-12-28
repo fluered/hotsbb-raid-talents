@@ -77,7 +77,7 @@ end
 print(why():match('Arms Warrior reads.-\n\n'))
 -- Recorder: a boss pull is written down and can be pinned.
 local function rec(...) for _,f in ipairs(made) do if f.scripts.OnEvent and f.scripts.OnEvent~=EV then f.scripts.OnEvent(nil,...) end end end
-local fights=HotsBBArmsWarDB.record.fights
+local fights=HotsBBRotationDB.record.fights
 local before=#fights
 rec('ENCOUNTER_START',1,'Test Boss'); rec('PLAYER_REGEN_DISABLED')
 usable[ID.execute]=false; glow[ID.execute]=nil
@@ -94,7 +94,7 @@ for _,l in ipairs(f.lines) do print('      '..l:sub(1,150)) end
 rec('PLAYER_REGEN_DISABLED'); rec('PLAYER_REGEN_ENABLED')
 assert(#fights==before+1,'an empty fight is not kept')
 S('keep'); assert(f.keep==true,'/keep pins the last boss')
-S('reset'); assert(HotsBBArmsWarDB.record and #HotsBBArmsWarDB.record.fights==before+1,'reset leaves recordings alone')
+S('reset'); assert(HotsBBRotationDB.record and #HotsBBRotationDB.record.fights==before+1,'reset leaves recordings alone')
 print('    ok: recorder')
 if SLAYER then -- hidden procs answered from my own presses
   known[334779]=true; known[845]=true; reload() -- Collateral Damage and Cleave talented

@@ -3,7 +3,7 @@ local ev; for _,f in ipairs(made) do if f.scripts.OnEvent then ev=f.scripts.OnEv
 EV=ev
 ev(nil,'ADDON_LOADED','@DIR@'); combat=false; ev(nil,'PLAYER_ENTERING_WORLD'); combat=true
 I=@DIR@._internal; S=SlashCmdList.@PFXU@
-assert(SlashCmdList.HOTSBBBLOOD==nil and SlashCmdList.HOTSBBFROST==nil and HotsBBBloodRules==nil and HotsBBRotationRules==nil,'must not touch the other addons')
+assert(SlashCmdList.HOTSBBBLOOD==nil and SlashCmdList.HOTSBBFROST==nil and HotsBBBloodRules==nil,'must not touch the Death Knight addons')
 n=0
 -- the shared command reaches this addon, and says so when no addon has rules for the spec
 SlashCmdList.HOTSBB('why'); assert(@PFX@WhyFrame.box.text:find('addon version',1,true),'/hbr why')

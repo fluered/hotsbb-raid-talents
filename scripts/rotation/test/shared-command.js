@@ -1,5 +1,6 @@
-// Several rotation addons loaded at once, as in the game: /hbr must reach only the one
-// that has rules for the spec being played.   node shared-command.js
+// HotsBB Rotation (every spec's rules in one addon) and a Death Knight copy loaded at once, as in
+// the game: /hbr must reach only the addon with rules for the spec being played, and changing
+// spec must switch the rules.   node shared-command.js
 const fs = require('fs');
 const path = require('path');
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require('fengari');
@@ -12,24 +13,37 @@ function run(src, name, arg) {
   lua.lua_pushstring(L, to_luastring(arg || ''));
   if (lua.lua_pcall(L, 1, 0, 0)) throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
 }
-const arms = require('../specs/arms').addon, fury = require('../specs/fury').addon;
-// playing Arms (spec 71), with the Arms, Fury and Blood DK addons all loaded
-run(read(path.join(__dirname, 'wow-stub.lua')).split('@PFX@').join(arms.prefix).split('@SPECID@').join('71') + '\nHotsBBFuryWarDB={}; HotsBBBloodDB={}\n', 'stub');
-const dirs = [arms.dir, fury.dir, 'HotsBBRotationBloodDK'];
-for (const dir of dirs) for (const f of ['Rules', 'Engine', 'Core']) run(read(path.join(ROOT, 'addon', dir, f + '.lua')), '@' + dir + '/' + f, dir);
+const DIR = 'HotsBBRotation';
+const rules = read(path.join(ROOT, 'addon', DIR, DIR + '.toc')).split('\n').filter(l => /^Rules-.*\.lua$/.test(l));
+// playing Arms (spec 71) to begin with
+run(read(path.join(__dirname, 'wow-stub.lua')).split('@PFX@').join(DIR).split('@SPECID@').join('71') + '\nHotsBBBloodDB={}\nSPEC_NOW=71\n', 'stub');
+for (const f of [...rules, 'Engine.lua', 'Core.lua']) run(read(path.join(ROOT, 'addon', DIR, f)), '@' + f, DIR);
+for (const f of ['Rules', 'Engine', 'Core']) run(read(path.join(ROOT, 'addon', 'HotsBBRotationBloodDK', f + '.lua')), '@Blood/' + f, 'HotsBBRotationBloodDK');
 run(`
-for _, f in ipairs(made) do if f.scripts.OnEvent then
-  for _, dir in ipairs({ ${dirs.map(d => `'${d}'`).join(', ')} }) do f.scripts.OnEvent(nil, 'ADDON_LOADED', dir) end
-  combat = false; f.scripts.OnEvent(nil, 'PLAYER_ENTERING_WORLD'); combat = true
-end end
-assert(#HotsBBRotationShared.addons == 3, 'three addons registered, got ' .. #HotsBBRotationShared.addons)
+C_SpecializationInfo.GetSpecializationInfo = function() return SPEC_NOW end
+local function fire(event, ...)
+  for _, f in ipairs(made) do if f.scripts.OnEvent then combat = false; f.scripts.OnEvent(nil, event, ...); combat = true end end
+end
+for _, dir in ipairs({ '${DIR}', 'HotsBBRotationBloodDK' }) do fire('ADDON_LOADED', dir) end
+fire('PLAYER_ENTERING_WORLD')
+assert(#HotsBBRotationShared.addons == 2, 'two addons registered, got ' .. #HotsBBRotationShared.addons)
 SlashCmdList.HOTSBB('why')
-assert(${arms.prefix}WhyFrame and ${arms.prefix}WhyFrame.box.text:find('addon version: Arms Warrior', 1, true), 'Arms answers /hbr why')
-assert(not ${fury.prefix}WhyFrame and not HotsBBBloodWhyFrame, 'the other addons stay quiet')
-assert(SLASH_HOTSBB1 == '/hbr' and SLASH_HOTSBBARMSWAR1 == '/hba', 'shared and own commands')
+assert(HotsBBRotationWhyFrame and HotsBBRotationWhyFrame.box.text:find('addon version: Arms Warrior', 1, true), 'Arms answers /hbr why')
+assert(not HotsBBBloodWhyFrame, 'the Death Knight addon stays quiet')
+assert(SLASH_HOTSBB1 == '/hbr', 'the shared command')
+-- Changing spec: the same addon answers for Fury, with Fury's names and power.
+SPEC_NOW = 72; fire('PLAYER_SPECIALIZATION_CHANGED', 'player')
+SlashCmdList.HOTSBB('why')
+local w = HotsBBRotationWhyFrame.box.text
+assert(w:find('addon version: Fury Warrior', 1, true) and w:find('Fury Warrior reads', 1, true) and w:find('rage:', 1, true), 'after the spec change Fury answers: ' .. w:sub(1, 300))
+-- A spec with no rules: the addon says which specs it covers.
+SPEC_NOW = 105; fire('PLAYER_SPECIALIZATION_CHANGED', 'player')
+SlashCmdList.HOTSBBROTATION('why')
+w = HotsBBRotationWhyFrame.box.text
+assert(w:find('No rules for this spec. The addon covers: ', 1, true) and w:find('Arms Warrior', 1, true) and w:find('Beast Mastery Hunter', 1, true), 'no rules: it lists the specs: ' .. w:sub(1, 300))
+SPEC_NOW = 71; fire('PLAYER_SPECIALIZATION_CHANGED', 'player')
 -- /hbr power works whatever the spec, and tells readable from hidden
 local P = HotsBBRotationShared.power; assert(P, 'power check registered')
-local real = UnitPower
 issecretvalue = function(v) return v == 'SECRET' end
 UnitPower = function(u, t) if t == 3 then return 'SECRET' elseif t == 4 then return 5 end return 0 end
 UnitPowerMax = function(u, t) if t == 3 then return 100 elseif t == 4 then return 7 end return 0 end
@@ -38,5 +52,5 @@ local text = table.concat(P.report(), ' | ')
 assert(text:find('Energy: HIDDEN in combat', 1, true), 'energy hidden: ' .. text)
 assert(text:find('Combo Points: READABLE in combat (saw 5 to 5)', 1, true), 'combo points readable: ' .. text)
 assert(not text:find('Rage', 1, true), 'resources the class lacks are left out')
-print('ALL PASS 5')
+print('ALL PASS 6')
 `, 'test');

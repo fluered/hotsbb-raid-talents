@@ -1,6 +1,6 @@
 # HotsBB Rotation (addon)
 
-A next-cast icon for **Beast Mastery Hunter**. It follows SimulationCraft's default priority
+A next-cast icon for **Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Havoc Demon Hunter, Subtlety Rogue, Windwalker Monk and Augmentation Evoker**, one addon that switches with the spec you play. It uses SimulationCraft's default priority
 list where the game lets an addon see enough to be sure, and Blizzard's Assisted Combat
 suggestion everywhere else. `/hbr` lists the commands.
 

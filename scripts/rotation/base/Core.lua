@@ -1,17 +1,16 @@
--- BUILT FILE. Do not edit it here: change scripts/rotation/base/Core.lua (shared by every addon built
--- from that base) and run  node scripts/rotation/build.js
--- HotsBB Rotation - @SHORT@ — next-cast icon for @LABEL@, driven by
--- SimulationCraft's priority list (Rules.lua, generated) and settled by Blizzard's Assisted
--- Combat where the client hides the state the list asks about. Engine.lua holds the rule
--- logic; this file is the WoW side: what can still be read in combat, cast tracking, the
--- icon, slash commands. A separate addon from HotsBB Rotation (Beast Mastery): own globals,
--- own saved settings, own @SL@ command. It started as a copy of the @SHORT@ addon's Core.lua.
+-- BUILT FILE. Do not edit it here: change scripts/rotation/base/Core.lua and run
+--   node scripts/rotation/build.js
+-- HotsBB Rotation — one next-cast icon for every spec in Rules/, driven by SimulationCraft's
+-- priority list (Rules/<spec>.lua, generated) and settled by Blizzard's Assisted Combat where
+-- the client hides the state the list asks about. Engine.lua holds the rule logic; this file
+-- is the WoW side: what can still be read in combat, cast tracking, the icon, slash commands.
+-- The spec being played picks its rules; its names, power and range check are in rules.meta.
 --
--- @SHORT@-specific reads, all reported by @SL@ why so a dummy test shows which ones work:
---   C_SpellActivationOverlay.IsSpellOverlayed  Sudden Doom, from the button glow
+-- Spec reads, all reported by @SL@ why so a dummy test shows which ones work:
+--   C_SpellActivationOverlay.IsSpellOverlayed  procs, from the button glow
 --   C_Spell.GetOverrideSpell                   a button that has become another spell:
---   UnitPower, C_Spell.IsSpellUsable          @power@, or which spells are affordable
---   C_Spell.IsSpellInRange(@RANGENAME@, unit)  which enemies are in melee, for the count
+--   UnitPower, C_Spell.IsSpellUsable          the spec's power, or which spells are affordable
+--   C_Spell.IsSpellInRange(range spell, unit)  which enemies are in melee, for the count
 --
 -- What is read in combat, and nothing else:
 --   C_AssistedCombat.GetNextCastSpell()       Blizzard's own suggestion
@@ -28,10 +27,23 @@ local Engine = @PFX@Engine
 local HBR = {}
 _G.@DIR@ = HBR
 
-local CHAT_PREFIX = "|cff7ec8ffHotsBB @SHORT@:|r "
+local CHAT_PREFIX = "|cff7ec8ffHotsBB Rotation:|r "
 local UPDATE_INTERVAL = 0.1
--- Shown by @SL@ why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "@SHORT@ @BUILD@"
+-- The spec being played: its names, power and range check (rules.meta, set by LoadSpec).
+-- Until a spec with rules is loaded, neutral words.
+local NO_META = { short = "Rotation", build = "", slash = "@SL@", powerType = 0, power = "power", Power = "Power",
+  rangeName = "melee", rangeExtra = {}, rangeExtraNames = "none", overrideExample = "" }
+local META = NO_META
+local RUNIC_POWER = NO_META.powerType -- the spec's power type (see LoadSpec)
+-- The specs this addon has rules for, by name.
+function HBR.SpecList()
+  local names = {}
+  for _, r in pairs(@PFX@Rules or {}) do names[#names + 1] = r.label end
+  table.sort(names)
+  return table.concat(names, ", ")
+end
+-- Shown by @SL@ why, to tell which files the game has loaded. Each spec raises its own.
+local BUILD = "Rotation"
 
 local DEFAULTS = {
   enabled = true,
@@ -46,8 +58,12 @@ local DEFAULTS = {
 
 local db
 local rules            -- @PFX@Rules[specID] for the active spec, or nil
-local BuildReadouts, readoutsBuilt -- the game-drawn stack counts beside the icon, built once the spec is known
+local BuildReadouts -- the game-drawn stack counts beside the icon, built once per spec when first played
 local readoutState = {}
+-- (Kept in HBR rather than as locals: the file is near Lua's limit of 200 of them.)
+HBR.readoutsFor = {} -- [specID] = that spec's readoutState: kept, and hidden while another spec is played
+-- HBR.loadedSpecID: the spec LoadSpec last loaded, to tell a spec change from a loading screen.
+-- HBR.ResetSpecState: clears what was learned about the last spec (defined near the end).
 local idToToken = {}   -- spellID -> APL token
 local nameToToken = {} -- localized spell name -> APL token (for IDs the data does not list)
 local talents = {}     -- [spellID] = true for every talent taken
@@ -393,14 +409,30 @@ local function LoadSpec()
   local specIndex = getIndex and getIndex()
   local specID = specIndex and getInfo and getInfo(specIndex)
   rules = specID and @PFX@Rules and @PFX@Rules[specID] or nil
-  if rules and frame and not readoutsBuilt then
-    readoutsBuilt = true
+  META = rules and rules.meta or NO_META
+  RUNIC_POWER = META.powerType
+  BUILD = META.short .. " " .. META.build
+  -- Each spec's readouts are its own: show this spec's, build them the first time it is played.
+  for id, list in pairs(HBR.readoutsFor) do
+    for _, st in ipairs(list) do if st.frame then pcall(st.frame.SetShown, st.frame, id == specID) end end
+  end
+  if rules and frame and not HBR.readoutsFor[specID] then
+    readoutState = {}
+    HBR.readoutsFor[specID] = readoutState
     local okR, errR = pcall(BuildReadouts)
     if not okR then readoutState.err = tostring(errR) end
+  else
+    readoutState = rules and HBR.readoutsFor[specID] or {}
   end
   wipe(snapshot); wipe(lastCast); wipe(prevGcd); wipe(buffStart); wipe(buffPending); wipe(buffStacks); wipe(counters); wipe(onGCD)
   lastPressAt = nil
   wipe(chargeCount)
+  -- A different spec than before: nothing learned about the last one carries over, the
+  -- @SL@ why report included. (A loading screen or a talent change keeps the report.)
+  if specID ~= HBR.loadedSpecID then
+    HBR.loadedSpecID = specID
+    HBR.ResetSpecState()
+  end
   -- history and shownLog are kept: a loading screen must not empty the @SL@ why report.
   if shownLog[1] then shownLog[1].label = "(loading screen or talent change)" end
   BuildSpellMaps()
@@ -914,7 +946,7 @@ end
 
 -- The list switches to its AoE rules at three enemies. The ones that matter are those
 -- standing together where the fight is. No distance is readable, but "is this unit in
--- range of @RANGENAME@" is.
+-- range of the spec's melee strike" (rules.rangeSpell) is.
 -- A spec whose pet does the fighting (rules.pet) measures from the pet instead: "is this unit
 -- in range of my pet's short-range attack". Claw, Bite and Smack reach 5 yards, so a mob at
 -- the edge of a 10 yard cleave can be missed; the longest pet attack up to rules.pet.radius
@@ -926,9 +958,9 @@ local petCount, petCountAt, petCountMode
 local nearPetAt = {}       -- [nameplate unit] = when it was last in melee range
 local petCheckWorks = false -- the range check has given a usable answer this session
 
--- A button that has turned into another spell (@OVERRIDE@) stops answering the range question under its own
--- id, so ask each melee strike and whatever it has turned into, and take the first answer.
-local RANGE_EXTRA = { @RANGEEXTRA@ } -- @RANGEEXTRANAMES@
+-- A button that has turned into another spell (Arms: Execute into Sudden Death's) stops answering
+-- the range question under its own id, so ask each melee strike (META.rangeExtra) and whatever it
+-- has turned into, and take the first answer.
 local function InMelee(unit)
   local first = rules and rules.rangeSpell
   if not (first and C_Spell.IsSpellInRange) then return nil end
@@ -951,7 +983,7 @@ local function InMelee(unit)
     return nil
   end
   if askBoth(first) then return true end
-  for _, id in ipairs(RANGE_EXTRA) do
+  for _, id in ipairs(META.rangeExtra) do
     if askBoth(id) then return true end
   end
   if sawFalse then return false end
@@ -998,7 +1030,7 @@ local function PetRangeCheck()
     end
     return nil
   end
-  if InMelee("target") == true then return { name = "@RANGENAME@'s range", check = InMelee } end
+  if InMelee("target") == true then return { name = META.rangeName .. "'s range", check = InMelee } end
   return nil
 end
 
@@ -1059,7 +1091,7 @@ local function CountEnemies()
 end
 EnemyCountNow = CountEnemies
 
--- ── @SHORT@ reads ──────────────────────────────────────────────────────────────
+-- ── Spec reads ──────────────────────────────────────────────────────────────
 
 local glowSeen = {}      -- [spellID] = true while a glow-show event stands for it
 -- The marks the game draws around my character for a proc (spell activation overlays). Which
@@ -1110,8 +1142,9 @@ local function NoteSeen(list, key, name, on)
   if on then e.on = e.on + 1 else e.off = e.off + 1 end
   e.at = GetTime()
 end
-local powerMaxSnap -- @power@ cap, read out of combat
-local RUNIC_POWER = @POWERTYPE@ -- @power@
+local powerMaxSnap -- the spec's power cap, read out of combat
+-- RUNIC_POWER (declared at the top) is the spec's power; the name is a leftover from the
+-- Death Knight addons.
 
 -- true / false, or nil when the client will not say.
 local function Overlayed(id)
@@ -1226,9 +1259,9 @@ end
 
 local function PowerMax() return powerMaxSnap or 100 end
 
--- @Power@ now. Exact when the client gives it. Otherwise it is bracketed by which of the
+-- The spec's power now. Exact when the client gives it. Otherwise it is bracketed by which of the
 -- spells in rules.powerAnchors are affordable: one that is says "at least its cost", one
--- that is not for lack of @power@ says "less than its cost".
+-- that is not for lack of power says "less than its cost".
 local anchorCost = {} -- [spellID] = cost read out of combat
 local function PowerRange()
   local p = plain(UnitPower("player", RUNIC_POWER))
@@ -1276,7 +1309,7 @@ local function StateLine()
   local nlo, nhi = RuneCount()
   local plo, phi = PowerRange()
   if rules.runeSpell then parts[#parts + 1] = "runes " .. range(nlo, nhi) end
-  parts[#parts + 1] = "@power@ " .. range(plo, phi)
+  parts[#parts + 1] = META.power .. " " .. range(plo, phi)
   if rules.atNextPress then parts[#parts + 1] = ("%s left at next press %.1f"):format(rules.atNextPress.label, LeftAtNextPress()) end
   return table.concat(parts, ", ")
 end
@@ -1285,7 +1318,7 @@ end
 local function ProbeReport()
   local out = {}
   if not rules then return out end
-  out[#out + 1] = "@SHORT@ reads (what the game lets the addon see right now):"
+  out[#out + 1] = META.short .. " reads (what the game lets the addon see right now):"
   if rules.resourceType then
     local v, m = plain(UnitPower("player", rules.resourceType)), plain(UnitPowerMax("player", rules.resourceType))
     local s = IsStealthed and select(2, pcall(IsStealthed))
@@ -1324,7 +1357,7 @@ local function ProbeReport()
   local nlo, nhi, nexact = RuneCount()
   if rules.runeSpell then out[#out + 1] = ("  runes at next press: %d to %d (%s)"):format(nlo, nhi, nexact and "exact, from the game" or "hidden") end
   local plo, phi, pexact = PowerRange()
-  out[#out + 1] = ("  @power@: %d to %d (%s); cap %s"):format(plo, phi,
+  out[#out + 1] = ("  " .. META.power .. ": %d to %d (%s); cap %s"):format(plo, phi,
     pexact and "exact, from the game" or "hidden, judged from which spells are affordable",
     tostring(powerMaxSnap or "unread"))
   for _, anchor in ipairs(rules.powerAnchors or {}) do
@@ -1420,7 +1453,7 @@ local function BuildEnv(blizzardToken, ending)
   function env.prevGcd(n) return prevGcd[n] end
   function env.glow(name) return GlowStacks(name) end
   function env.runes() local lo, hi = RuneCount(); return lo, hi end
-  -- Usable apart from its cooldown: true, false (and not for lack of @power@), or nil.
+  -- Usable apart from its cooldown: true, false (and not for lack of power), or nil.
   function env.usableNow(token)
     local id = LiveIds(token)[1]
     if not id then return nil end
@@ -1447,7 +1480,7 @@ local function BuildEnv(blizzardToken, ending)
       l.since = nil
     end
     if l.on then return true end
-    -- "Not usable, and not for lack of @power@" is as definite the other way, and health only
+    -- "Not usable, and not for lack of power" is as definite the other way, and health only
     -- falls: while a proc hides the answer, the last "no" for this target stands for a while.
     if u == false then l.noAt = GetTime() end
     if u == nil and l.noAt and GetTime() - l.noAt < 15 then return false end
@@ -2385,7 +2418,7 @@ local function Refresh()
     table.insert(shownLog, 1, { label = label, source = source, targets = frame.current.targets, since = GetTime(),
       target = target, gcdLeft = (GCDLeft()), state = StateLine(),
       ready = id and not ReadCooldown(id), flagsAge = GetTime() - flagsAt,
-      short = #short > 0 and "; not enough @power@ for " .. table.concat(short, ", ") or "" })
+      short = #short > 0 and "; not enough " .. META.power .. " for " .. table.concat(short, ", ") or "" })
     shownLog[61] = nil
     local shown = shownLog[1]
     RecLine("icon %s (%s) %s, %s; gcd %.2f; %s; %s%s; blizzard %s; rule %s", tostring(shown.label or "nothing"), tostring(shown.source or "-"),
@@ -2403,7 +2436,7 @@ end
 local function ShowTooltip(self)
   local cur = self.current
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:AddLine("HotsBB Rotation - @SHORT@")
+  GameTooltip:AddLine("HotsBB Rotation - " .. META.short)
   if cur and cur.spellID then
     GameTooltip:AddLine(SpellName(cur.spellID) or "?", 1, 1, 1)
     GameTooltip:AddLine(SOURCE_TEXT[cur.source] or "", 0.8, 0.8, 0.8, true)
@@ -2638,7 +2671,7 @@ local function BuildWhy()
   local out = {}
   local function Add(text) out[#out + 1] = text end
   Add("addon version: " .. BUILD)
-  if not rules then Add("No rules for this spec (this addon is @LABEL@ only).") return out end
+  if not rules then Add("No rules for this spec. The addon covers: " .. HBR.SpecList() .. ".") return out end
   Add("in combat: " .. (UnitAffectingCombat("player") and "yes" or "no"))
   if lastError then Add("last evaluation error: " .. lastError) end
   local ok, spellID, source, line, blizzardID, trace = pcall(Evaluate, true)
@@ -2797,7 +2830,7 @@ local function CreateWhyFrame()
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 12, -12)
-  title:SetText("HotsBB @SHORT@: why this spell")
+  title:SetText("HotsBB Rotation: why this spell")
   local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   hint:SetPoint("BOTTOMLEFT", 12, 10)
   hint:SetText("Click the text to select it all, then Ctrl+C. Escape closes. @SL@ why again refreshes.")
@@ -2876,11 +2909,18 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("@SL@ (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | next | keybind | gcd | why | keep | reset | power")
+    Print("@SL@ (or the spec's own: " .. META.slash .. ") lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | next | keybind | gcd | why | keep | reset | power")
     return
   end
   ApplyLayout()
   Refresh()
+end
+
+-- Everything learned about the spec being played, cleared when another spec is loaded.
+HBR.ResetSpecState = function()
+  wipe(saved); wipe(afterEmpower); wipe(usableLatch); wipe(usableBefore); wipe(leaderDown); wipe(heldShort)
+  wipe(anchorCost); wipe(castBegan); wipe(glowOneAt); petAttacks = nil
+  wipe(history); wipe(shownLog); wipe(unknownCasts); wipe(seenGlows); wipe(seenTurns); wipe(lastTurn)
 end
 
 -- ── Events ───────────────────────────────────────────────────────────────────
@@ -2924,8 +2964,13 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     pcall(events.RegisterEvent, events, "SPELL_ACTIVATION_OVERLAY_SHOW")
     pcall(events.RegisterEvent, events, "SPELL_ACTIVATION_OVERLAY_HIDE")
     events:RegisterEvent("SPELL_ACTIVATION_OVERLAY_GLOW_HIDE")
-    local own = { "@SL@", "@SLASHLONG@" }
-    if own[1] == "/hbr" then table.remove(own, 1) end -- /hbr is the shared command below
+    -- Besides the shared /hbr below: /hotsbbrotation, and each spec's own old command (/hba,
+    -- /hbfu, ...) from when every spec was a separate addon.
+    local own, seen = { "@SLASHLONG@" }, { ["/hbr"] = true, ["@SLASHLONG@"] = true }
+    for _, specID in ipairs((function() local ids = {} for id in pairs(@PFX@Rules or {}) do ids[#ids + 1] = id end table.sort(ids) return ids end)()) do
+      local slash = @PFX@Rules[specID].meta and @PFX@Rules[specID].meta.slash
+      if slash and not seen[slash] then seen[slash] = true; own[#own + 1] = slash end
+    end
     for i, text in ipairs(own) do _G["SLASH_@PFXU@" .. i] = text end
     SlashCmdList.@PFXU@ = Slash
     -- One command for every HotsBB rotation addon: /hbr goes to whichever of them has rules

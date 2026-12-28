@@ -31,11 +31,12 @@ C_SpellActivationOverlay={IsSpellOverlayed=function() return false end}
 C_Spell.GetOverrideSpell=function(id) return id end; C_Spell.GetSpellPowerCost=function() return {} end
 C_Traits={}; HotsBBRotationDB={enemies=1}
 `,'stub');
-const R=process.argv[2];for(const f of ['Rules','Engine','Core'])run(fs.readFileSync(R+'/'+f+'.lua','utf8'),'@'+f);
+const R=process.argv[2];const rules=fs.readFileSync(R+'/HotsBBRotation.toc','utf8').split(/\r?\n/).filter(l=>/^Rules-.*\.lua$/.test(l));for(const f of [...rules,'Engine.lua','Core.lua'])run(fs.readFileSync(R+'/'+f,'utf8'),'@'+f);
 run(`
 local ev; for _,f in ipairs(made) do if f.scripts.OnEvent then ev=f.scripts.OnEvent end end
 ev(nil,'ADDON_LOADED','HotsBBRotation'); ev(nil,'PLAYER_ENTERING_WORLD')
-assert(SLASH_HOTSBB1=='/hbr' and SLASH_HOTSBBROTATION1=='/hotsbbrotation' and SLASH_HOTSBBROTATION2==nil,'/hbr is the shared command only')
+do local own={} for i=1,20 do local c=_G['SLASH_HOTSBBROTATION'..i] if c then own[c]=true end end
+  assert(SLASH_HOTSBB1=='/hbr' and own['/hotsbbrotation'] and own['/hba'] and own['/hbfu'] and own['/hbp'] and not own['/hbr'],'/hbr shared, the old per-spec commands kept as aliases') end
 local S=SlashCmdList.HOTSBBROTATION; local db=HotsBBRotationDB
 local up=HotsBBRotationIcon.scripts.OnMouseUp
 up(nil,'RightButton'); assert(db.enemies==1,'plain right-click must not cycle')

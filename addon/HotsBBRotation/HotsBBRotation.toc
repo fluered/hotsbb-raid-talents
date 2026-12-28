@@ -1,13 +1,21 @@
 ## Interface: 120100, 120105, 120107
-## Title: HotsBB Rotation - Beast Mastery
-## Notes: Next-cast icon for Beast Mastery Hunter. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbr
+## Title: HotsBB Rotation
+## Notes: Next-cast icon for Arms Warrior, Augmentation Evoker, Beast Mastery Hunter, Fury Warrior, Havoc Demon Hunter, Protection Warrior, Subtlety Rogue, Survival Hunter, Windwalker Monk. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbr
 ## Author: HotsBB
-## Version: 0.1.0
-## IconTexture: Interface\Icons\Ability_Druid_FerociousBite
+## Version: 0.2.0
+## IconTexture: Interface\Icons\Ability_Hunter_BeastCall
 ## SavedVariables: HotsBBRotationDB
 ## X-Website: https://hotsbbtalents.io
 ## X-Category: Class
 
-Rules.lua
+Rules-arms.lua
+Rules-aug.lua
+Rules-bm.lua
+Rules-fury.lua
+Rules-havoc.lua
+Rules-prot.lua
+Rules-sub.lua
+Rules-sv.lua
+Rules-ww.lua
 Engine.lua
 Core.lua

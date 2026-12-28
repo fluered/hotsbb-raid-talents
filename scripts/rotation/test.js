@@ -24,11 +24,15 @@ const SUITES = [
   { spec: 'aug', file: 'aug.lua', variants: ['chronowarden', 'scalecommander'] },
 ];
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+const DIR = 'HotsBBRotation';
+// Every spec's rules, loaded together as the game does (the order the .toc lists them).
+const RULES = read(path.join(ROOT, 'addon', DIR, DIR + '.toc')).split('\n').filter(l => /^Rules-.*\.lua$/.test(l));
 
 function runSuite(suite, variant, verbose) {
   const { addon, spec } = require('./specs/' + suite.spec);
-  const fillNames = s => s.split('@DIR@').join(addon.dir).split('@PFXU@').join(addon.prefix.toUpperCase())
-    .split('@PFX@').join(addon.prefix).split('@SPECID@').join(String(spec.specID));
+  // One addon carries every spec; the stand-in client says which spec is being played.
+  const fillNames = s => s.split('@DIR@').join(DIR).split('@PFXU@').join(DIR.toUpperCase())
+    .split('@PFX@').join(DIR).split('@SPECID@').join(String(spec.specID));
   const L = lauxlib.luaL_newstate();
   lualib.luaL_openlibs(L);
   const out = [];
@@ -42,13 +46,13 @@ function runSuite(suite, variant, verbose) {
   };
   const run = (src, name) => {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(src), null, to_luastring(name))) throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
-    lua.lua_pushstring(L, to_luastring(addon.dir)); // an addon file's first argument is its folder name
+    lua.lua_pushstring(L, to_luastring(DIR)); // an addon file's first argument is its folder name
     if (lua.lua_pcall(L, 1, 0, 0)) throw new Error(to_jsstring(lua.lua_tostring(L, -1)));
   };
   const label = `${suite.file} (${variant})`;
   try {
     run(`VARIANT='${variant}'\nTEST_OUTPUT=''\nfunction print(...) local t={} for i=1,select('#',...) do t[#t+1]=tostring((select(i,...))) end TEST_OUTPUT=TEST_OUTPUT..table.concat(t,'\\t')..'\\n' end\n` + fillNames(read(path.join(__dirname, 'test', 'wow-stub.lua'))), 'stub');
-    for (const f of ['Rules', 'Engine', 'Core']) run(read(path.join(ROOT, 'addon', addon.dir, f + '.lua')), '@' + f);
+    for (const f of [...RULES, 'Engine.lua', 'Core.lua']) run(read(path.join(ROOT, 'addon', DIR, f)), '@' + f);
     run(fillNames(read(path.join(__dirname, 'test', 'helpers.lua'))) + read(path.join(__dirname, 'test', suite.file)) + "\nprint('ALL PASS '..n)\n", 'test');
   } catch (e) {
     collect();
