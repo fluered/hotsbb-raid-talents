@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[255] = {
     label = "Survival Hunter",
-    meta = { short = "Survival Hunter", build = "2026-12-28 #34", slash = "/hbsv",
+    meta = { short = "Survival Hunter", build = "2026-12-28 #35", slash = "/hbsv",
       powerType = 2, power = "focus", Power = "Focus",
       rangeName = "Raptor Strike", rangeExtra = {  }, rangeExtraNames = "none",
       overrideExample = "Raptor Strike into Raptor Swipe" },

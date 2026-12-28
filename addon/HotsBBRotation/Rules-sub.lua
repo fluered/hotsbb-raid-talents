@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[261] = {
     label = "Subtlety Rogue",
-    meta = { short = "Sub Rogue", build = "2026-12-28 #18", slash = "/hbsub",
+    meta = { short = "Sub Rogue", build = "2026-12-28 #19", slash = "/hbsub",
       powerType = 3, power = "energy", Power = "Energy",
       rangeName = "Backstab", rangeExtra = { 200758 }, rangeExtraNames = "Gloomblade",
       overrideExample = "Eviscerate into Coup de Grace" },

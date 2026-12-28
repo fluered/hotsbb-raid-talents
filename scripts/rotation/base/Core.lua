@@ -42,6 +42,25 @@ function HBR.SpecList()
   table.sort(names)
   return table.concat(names, ", ")
 end
+-- The same, one line per class ("Warrior: Arms, Fury, Protection"), for the settings page.
+-- The class is the end of each label; the longer names are tried first.
+function HBR.SpecsByClass()
+  local CLASS_NAMES = { "Demon Hunter", "Death Knight", "Warrior", "Hunter", "Evoker", "Rogue", "Monk", "Paladin",
+    "Priest", "Shaman", "Mage", "Warlock", "Druid" }
+  local byClass, classes = {}, {}
+  for _, r in pairs(@PFX@Rules or {}) do
+    local class, spec = "Other", r.label
+    for _, c in ipairs(CLASS_NAMES) do
+      if r.label:sub(-#c - 1) == " " .. c then class, spec = c, r.label:sub(1, -#c - 2) break end
+    end
+    if not byClass[class] then byClass[class] = {}; classes[#classes + 1] = class end
+    table.insert(byClass[class], spec)
+  end
+  table.sort(classes)
+  local lines = {}
+  for _, c in ipairs(classes) do table.sort(byClass[c]); lines[#lines + 1] = c .. ": " .. table.concat(byClass[c], ", ") end
+  return lines
+end
 -- Shown by @SL@ why, to tell which files the game has loaded. Each spec raises its own.
 local BUILD = "Rotation"
 
@@ -2945,6 +2964,13 @@ function HBR.RegisterSettings()
     checkbox("showKeybind", "Keybind text", "The key bound to the suggested spell, in the icon's corner.")
     checkbox("showGCD", "Global cooldown swipe", "The global cooldown drawn over the icon.")
     checkbox("showBlizzard", "Blizzard's pick", "A small icon with Blizzard's own suggestion when the priority list picks something else.")
+    -- Which specs the addon has a priority list for. On any other spec the icon stays hidden.
+    if layout and layout.AddInitializer and CreateSettingsListSectionHeaderInitializer then
+      layout:AddInitializer(CreateSettingsListSectionHeaderInitializer("Works on these specs (others: no icon)"))
+      for _, line in ipairs(HBR.SpecsByClass()) do
+        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(line))
+      end
+    end
     Settings.RegisterAddOnCategory(category)
     HBR.settingsCategory = category
   end)

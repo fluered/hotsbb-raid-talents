@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[1473] = {
     label = "Augmentation Evoker",
-    meta = { short = "Augmentation", build = "2026-12-28 #9", slash = "/hbaug",
+    meta = { short = "Augmentation", build = "2026-12-28 #10", slash = "/hbaug",
       powerType = 0, power = "mana", Power = "Mana",
       rangeName = "Azure Strike", rangeExtra = {  }, rangeExtraNames = "none",
       overrideExample = "Deep Breath into Breath of Eons" },
