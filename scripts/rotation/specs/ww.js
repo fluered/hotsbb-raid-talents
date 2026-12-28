@@ -13,7 +13,7 @@ const ADDON = {
   slash: "hbww",
   label: "Windwalker Monk",
   short: "Windwalker",
-  build: "2026-12-28 #6",
+  build: "2026-12-28 #7",
   icon: "Interface\\Icons\\Spell_Monk_WindWalker_Spec",
   power: {
     name: "energy",

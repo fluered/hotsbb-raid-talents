@@ -31,7 +31,7 @@ _G.HotsBBRotationFuryWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Fury Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbfu why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Fury Warrior 2026-12-28 #33"
+local BUILD = "Fury Warrior 2026-12-28 #34"
 
 local DEFAULTS = {
   enabled = true,
@@ -2053,6 +2053,8 @@ local function Refresh()
   if savedShown then
     frame.saved.icon:SetTexture(C_Spell.GetSpellTexture(savedShown))
     frame.saved.keybind:SetText(db.showKeybind and KeybindFor(savedShown) or "")
+    frame.saved:ClearAllPoints()
+    if rules and rules.forecast and db.showNext ~= false then frame.saved:SetPoint("TOP", frame, "BOTTOM", 0, -18) else frame.saved:SetPoint("RIGHT", frame, "LEFT", -4, 0) end
     frame.saved:Show()
   else
     frame.saved:Hide()
@@ -2276,12 +2278,13 @@ local function CreateIcon()
   frame.alt.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
   frame.alt.icon:SetDesaturated(true)
 
-  -- The two presses likely to follow, small and below the icon (see Forecast).
+  -- The two presses likely to follow, small and to the left of the icon, the nearer one
+  -- first (see Forecast).
   frame.next = {}
   for i = 1, 2 do
     local small = CreateFrame("Frame", nil, top)
     small:SetSize(28, 28)
-    small:SetPoint("TOP", frame, "BOTTOM", i == 1 and -15 or 15, -18)
+    small:SetPoint("RIGHT", frame, "LEFT", -4 - (i - 1) * 32, 0)
     small:SetAlpha(0.8)
     small.icon = small:CreateTexture(nil, "ARTWORK")
     small.icon:SetAllPoints()
@@ -2293,7 +2296,8 @@ local function CreateIcon()
     frame.next[i] = small
   end
 
-  -- The cooldown I am saving, small and to the left: ready whenever I want it.
+  -- The cooldown I am saving, small and to the left: ready whenever I want it. Below the
+  -- icon instead where the forecast has the left side.
   frame.saved = CreateFrame("Frame", nil, top)
   frame.saved:SetSize(30, 30)
   frame.saved:SetPoint("RIGHT", frame, "LEFT", -4, 0)
