@@ -31,7 +31,7 @@ _G.HotsBBRotation = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Beast Mastery:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbr why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Beast Mastery 2026-12-28 #42"
+local BUILD = "Beast Mastery 2026-12-28 #43"
 
 local DEFAULTS = {
   enabled = true,
@@ -1660,7 +1660,11 @@ local function ForecastCooldown(token)
     return model.min or model.base
   end
   local ok, ms = pcall(function() return GetSpellBaseCooldown and plain((GetSpellBaseCooldown(id))) end)
-  if ok and type(ms) == "number" and ms > 0 then return ms / 1000 end
+  if ok and type(ms) == "number" and ms > 0 then
+    -- Shortened by haste, as the GCD is.
+    if rules.forecastHasted and rules.forecastHasted[token] then return ms / 1000 * (gcdLength or gcdMax) / 1.5 end
+    return ms / 1000
+  end
   local snap = snapshot[token]
   return snap and snap.duration or 0
 end
@@ -1773,7 +1777,19 @@ local function ForecastEnv(base, presses, ago)
         out.remains = math.max(0, cd.remains - ahead)
         if out.remains == 0 then out.depleted = false end
       end
-      if cd.fullRecharge then out.fullRecharge = math.max(0, cd.fullRecharge - ahead) end
+      if cd.fullRecharge then
+        out.fullRecharge = math.max(0, cd.fullRecharge - ahead)
+        if out.fullRecharge == 0 then out.charges, out.depleted, out.recharging = out.maxCharges, false, false end
+      end
+      -- On cooldown with the time left hidden: go by when I pressed it.
+      if cd.depleted and not cd.remains and cd.sinceCast and (cd.maxCharges or 1) <= 1 then
+        local length = ForecastCooldown(token)
+        -- (Not when my timing says it should be back already: then I do not know.)
+        if length > cd.sinceCast then
+          out.remains = math.max(0, length - cd.sinceCast - ahead)
+          if out.remains <= 0.3 then out.remains, out.depleted, out.recharging = 0, false, false end
+        end
+      end
     end
     return out
   end
@@ -1785,6 +1801,10 @@ local function ForecastEnv(base, presses, ago)
 
   function env.castable(token)
     if saved[token] then return false end
+    for name, allowed in pairs(rules.forecastOnly or {}) do
+      local left = env.buffRemains(name)
+      if left > 0 and not Contains(allowed, token) then env.locked = math.max(env.locked or 0, left); return false end
+    end
     local need = rules.needs and rules.needs[token]
     if need then
       if need.glow and select(2, env.glow(need.glow)) == 0 then return false end
@@ -1805,7 +1825,7 @@ local function ForecastEnv(base, presses, ago)
     if base.castable(token) then return true end
     -- On cooldown now and back by then.
     local now = base.cooldown(token)
-    if now and now.depleted and now.remains and now.remains <= ahead and base.usableNow(token) ~= false
+    if now and now.depleted and cd and not cd.depleted and base.usableNow(token) ~= false
       and not (need and need.glow) then
       local talent = rules.learned[token]
       return not talent or HasTalent(talent)
@@ -1833,7 +1853,13 @@ local function Forecast(firstID)
         total = total + math.max(gcd, rules.channels and rules.channels[presses[i]] or 0)
         ago[i] = total
       end
-      local result = Engine.Recommend(rules, ForecastEnv(base, presses, ago), {})
+      local fenv = ForecastEnv(base, presses, ago)
+      local result = Engine.Recommend(rules, fenv, {})
+      if not (result and rules.spells[result.spell]) and fenv.locked then
+        -- Nothing to press until the spin ends: look at the moment it does.
+        for i = 1, #ago do ago[i] = ago[i] + fenv.locked end
+        result = Engine.Recommend(rules, ForecastEnv(base, presses, ago), {})
+      end
       if not result or not rules.spells[result.spell] then break end
       out[step] = rules.spells[result.spell][1]
       presses[#presses + 1] = result.spell

@@ -42,7 +42,8 @@ HotsBBArmsWarRules = {
     noWait = {  },
     usableDuring = {  },
     forecast = true,
-    channels = { bladestorm = 4 },
+    forecastHasted = { cleave = true, mortal_strike = true, overpower = true },
+    forecastOnly = { bladestorm = { "storm_bolt", "wrecking_throw" } },
     autoCast = { mortal_strike = { after = "bladestorm", seconds = 6, hasted = true } },
     altSpell = {  },
     counters = {

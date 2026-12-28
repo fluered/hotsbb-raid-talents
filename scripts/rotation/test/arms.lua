@@ -6,7 +6,7 @@ usable[ID.execute]=false; usable[281000]=false; usable[ID.storm_bolt]=false; usa
 usable[ID.cleave]=false; usable[ID.ravager]=false; usable[ID.champions_spear]=false
 if SLAYER then usable[ID.demolish]=false else usable[ID.bladestorm]=false end
 local t=why(); assert(t:find('Arms Warrior reads',1,true) and t:find('rage:',1,true),'report'); assert(t:find('stack readout sudden_death',1,true) and t:find('stack readout opportunist',1,true),'readouts reported: '..t)
-GetSpellBaseCooldown=function(id) return ({[107574]=90000,[227847]=90000,[260708]=30000,[12294]=6000,[7384]=6000})[id] or 0 end
+GetSpellBaseCooldown=function(id) return ({[107574]=90000,[227847]=90000,[260708]=30000,[12294]=6000,[7384]=6000,[845]=4500,[107570]=30000})[id] or 0 end
 local function ahead(id) local f=I.Forecast(id) or {}; return tostring(f[1] and I.TokenFor(f[1]))..', '..tostring(f[2] and I.TokenFor(f[2])) end
 if SLAYER then
   -- the forecast: what follows the icon's spell if nothing unexpected happens
@@ -210,4 +210,22 @@ do
   left=15-(now-I.State().buffStart.rend_dot)
   assert(math.abs(left-15)<0.01,"Rend put back after it fell off runs 15s, got "..left)
   print("    ok: an early Rend refresh keeps up to 4.5s of the old one")
+end
+if SLAYER then
+  -- Forecast on a pack: Cleave comes back every third press, Bladestorm leaves only Storm Bolt.
+  reload(); units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  for k in pairs(down) do down[k]=nil end; for k in pairs(glow) do glow[k]=nil end
+  usable[ID.execute]=false; usable[ID.cleave]=nil; usable[ID.storm_bolt]=nil; over[ID.slam]=nil
+  down[ID.sweeping_strikes]=true; down[ID.avatar]=true; down[ID.colossus_smash]=true; down[ID.bladestorm]=true
+  I.OnPlayerCast(ID.rend); now=now+1.2
+  cast('cleave',true)
+  now=now+0.4; local got=ahead(ID.overpower)
+  assert(got:find('cleave',1,true),'Cleave is forecast to come back: got '..got); n=n+1
+  down[ID.bladestorm]=nil
+  got=ahead(ID.bladestorm)
+  assert(got=='cleave, mortal_strike','no Storm Bolt talent: the forecast is for after the spin: got '..got); n=n+1
+  known[ID.storm_bolt]=true; reload(); units=4; melee={nameplate1=true,nameplate2=true,nameplate3=true}
+  got=ahead(ID.bladestorm)
+  assert(got:match('^storm_bolt, '),'Storm Bolt while Bladestorm spins, then what follows the spin: got '..got); n=n+1
+  known[ID.storm_bolt]=nil; reload()
 end
