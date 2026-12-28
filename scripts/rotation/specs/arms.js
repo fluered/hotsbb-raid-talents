@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-27 #28",
+  build: "2026-12-28 #29",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",

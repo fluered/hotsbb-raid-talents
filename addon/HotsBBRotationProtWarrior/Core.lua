@@ -31,7 +31,7 @@ _G.HotsBBRotationProtWarrior = HBR
 local CHAT_PREFIX = "|cff7ec8ffHotsBB Prot Warrior:|r "
 local UPDATE_INTERVAL = 0.1
 -- Shown by /hbp why, to tell which files the game has loaded. Raise it with every change.
-local BUILD = "Prot Warrior 2026-12-27 #24"
+local BUILD = "Prot Warrior 2026-12-28 #25"
 
 local DEFAULTS = {
   enabled = true,
@@ -95,6 +95,81 @@ local refreshedAt = 0    -- when the icon was last brought up to date
 local heldShort = {}     -- [spellID] = true: short of focus earlier in this GCD (see ShortOfPower)
 
 local function Print(msg) print(CHAT_PREFIX .. msg) end
+
+-- ── /hbr power: which class resources can an addon read in combat? ─────────────────────
+-- Works on any class, with or without rules: it watches for 40 seconds, then prints for each
+-- resource the character has whether its number could be read while fighting.
+local function Unhidden(v) if issecretvalue and issecretvalue(v) then return nil end return v end
+local PowerProbe = { types = {
+  { 0, "Mana" }, { 1, "Rage" }, { 2, "Focus" }, { 3, "Energy" }, { 4, "Combo Points" }, { 5, "Runes" },
+  { 6, "Runic Power" }, { 7, "Soul Shards" }, { 8, "Astral Power" }, { 9, "Holy Power" }, { 11, "Maelstrom" },
+  { 12, "Chi" }, { 13, "Insanity" }, { 16, "Arcane Charges" }, { 17, "Fury" }, { 19, "Essence" },
+} }
+function PowerProbe.sample()
+  local fighting = InCombatLockdown() and true or false
+  local seen = PowerProbe.seen
+  PowerProbe.samples = (PowerProbe.samples or 0) + 1
+  if fighting then PowerProbe.fighting = (PowerProbe.fighting or 0) + 1 end
+  for _, t in ipairs(PowerProbe.types) do
+    local s = seen[t[1]] or { name = t[2], read = 0, hidden = 0 }
+    seen[t[1]] = s
+    local okMax, max = pcall(UnitPowerMax, "player", t[1])
+    local okCur, cur = pcall(UnitPower, "player", t[1])
+    local m = okMax and Unhidden(max) or nil
+    if type(m) == "number" and m > 0 then s.has = true end
+    if okMax and max ~= nil and m == nil then s.has, s.maxHidden = true, true end
+    if fighting and okCur then
+      local c = Unhidden(cur)
+      if c == nil then s.hidden = s.hidden + 1
+      else
+        s.read = s.read + 1
+        s.low = math.min(s.low or c, c); s.high = math.max(s.high or c, c)
+      end
+    end
+    if C_Secrets and C_Secrets.ShouldUnitPowerBeSecret then
+      local ok, secret = pcall(C_Secrets.ShouldUnitPowerBeSecret, "player", t[1])
+      if ok and fighting then s.flag = secret and "the game says hidden" or "the game says readable" end
+    end
+  end
+end
+function PowerProbe.report()
+  local lines = { string.format("power check: %d looks, %d of them in combat.", PowerProbe.samples or 0, PowerProbe.fighting or 0) }
+  if (PowerProbe.fighting or 0) == 0 then
+    lines[#lines + 1] = "  You were never in combat, so nothing was learned. Type /hbr power and hit a dummy."
+  end
+  for _, t in ipairs(PowerProbe.types) do
+    local s = PowerProbe.seen[t[1]]
+    if s and (s.has or s.hidden > 0) and (PowerProbe.fighting or 0) > 0 then
+      local verdict
+      if s.read > 0 and s.hidden == 0 then verdict = string.format("READABLE in combat (saw %s to %s)", tostring(s.low), tostring(s.high))
+      elseif s.read == 0 and s.hidden > 0 then verdict = "HIDDEN in combat"
+      elseif s.read > 0 then verdict = string.format("readable %d times, hidden %d times (saw %s to %s)", s.read, s.hidden, tostring(s.low), tostring(s.high))
+      else verdict = "no answer" end
+      lines[#lines + 1] = string.format("  %s: %s%s%s", s.name, verdict, s.flag and ("; " .. s.flag) or "", s.maxHidden and "; its maximum is hidden" or "")
+    end
+  end
+  return lines
+end
+function PowerProbe.start()
+  if PowerProbe.ticker then print("|cff7ec8ffHotsBB:|r power check already running.") return end
+  PowerProbe.seen, PowerProbe.samples, PowerProbe.fighting = {}, 0, 0
+  print("|cff7ec8ffHotsBB:|r power check started: fight a dummy for 40 seconds, spending and building your resources.")
+  local function finish()
+    PowerProbe.ticker = nil
+    for _, line in ipairs(PowerProbe.report()) do print("|cff7ec8ffHotsBB:|r " .. line) end
+    HotsBBRotationShared.powerReport = PowerProbe.report()
+  end
+  if C_Timer and C_Timer.NewTicker then
+    local left = 80
+    PowerProbe.ticker = C_Timer.NewTicker(0.5, function(self)
+      PowerProbe.sample()
+      left = left - 1
+      if left <= 0 then self:Cancel() finish() end
+    end)
+  else
+    PowerProbe.sample() finish()
+  end
+end
 
 -- ── Recorder ─────────────────────────────────────────────────────────────────
 -- Every fight is written down as it happens (icon changes and presses), so a pull can be
@@ -2185,7 +2260,7 @@ local function Slash(msg)
     db.record = record
     for k, v in pairs(DEFAULTS) do db[k] = type(v) == "table" and { unpack(v) } or v end
   else
-    Print("/hbp (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset")
+    Print("/hbp (/hbr works on any spec) lock | unlock | on | off | targets auto|<n> | scale <0.5-3> | blizzard | keybind | gcd | why | keep | reset | power")
     return
   end
   ApplyLayout()
@@ -2238,14 +2313,18 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     -- command. (The same lines are in the Death Knight addons, which are separate copies.)
     HotsBBRotationShared = HotsBBRotationShared or { addons = {} }
     table.insert(HotsBBRotationShared.addons, { active = function() return rules ~= nil end, slash = Slash })
-    if not SlashCmdList.HOTSBB then
+    -- (Re)defined by the first addon built from this base, even if a Death Knight copy got
+    -- there first: this version also has "/hbr power", which works on any class.
+    if not SlashCmdList.HOTSBB or not HotsBBRotationShared.power then
       SLASH_HOTSBB1 = "/hbr" -- not /hb: the Homebound addon has that
       SLASH_HOTSBB2 = "/hotsbb"
+      HotsBBRotationShared.power = PowerProbe
       SlashCmdList.HOTSBB = function(msg)
+        if (msg or ""):lower():match("^%s*power") then return HotsBBRotationShared.power.start() end
         for _, addon in ipairs(HotsBBRotationShared.addons) do
           if addon.active() then return addon.slash(msg) end
         end
-        print("|cff7ec8ffHotsBB:|r none of the rotation addons has rules for this spec.")
+        print("|cff7ec8ffHotsBB:|r none of the rotation addons has rules for this spec. (/hbr power works on any class.)")
       end
     end
   elseif event == "SPELL_ACTIVATION_OVERLAY_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_HIDE" then

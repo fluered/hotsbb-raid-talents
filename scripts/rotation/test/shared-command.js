@@ -27,5 +27,16 @@ SlashCmdList.HOTSBB('why')
 assert(${arms.prefix}WhyFrame and ${arms.prefix}WhyFrame.box.text:find('addon version: Arms Warrior', 1, true), 'Arms answers /hbr why')
 assert(not ${fury.prefix}WhyFrame and not HotsBBBloodWhyFrame, 'the other addons stay quiet')
 assert(SLASH_HOTSBB1 == '/hbr' and SLASH_HOTSBBARMSWAR1 == '/hba', 'shared and own commands')
-print('ALL PASS 4')
+-- /hbr power works whatever the spec, and tells readable from hidden
+local P = HotsBBRotationShared.power; assert(P, 'power check registered')
+local real = UnitPower
+issecretvalue = function(v) return v == 'SECRET' end
+UnitPower = function(u, t) if t == 3 then return 'SECRET' elseif t == 4 then return 5 end return 0 end
+UnitPowerMax = function(u, t) if t == 3 then return 100 elseif t == 4 then return 7 end return 0 end
+SlashCmdList.HOTSBB('power')
+local text = table.concat(P.report(), ' | ')
+assert(text:find('Energy: HIDDEN in combat', 1, true), 'energy hidden: ' .. text)
+assert(text:find('Combo Points: READABLE in combat (saw 5 to 5)', 1, true), 'combo points readable: ' .. text)
+assert(not text:find('Rage', 1, true), 'resources the class lacks are left out')
+print('ALL PASS 5')
 `, 'test');
