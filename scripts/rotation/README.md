@@ -25,6 +25,9 @@ when the next press lands) are Beast Mastery's.
 3. `node scripts/rotation/build.js` rebuilds the addon; `node scripts/rotation/test.js` tests every spec;
    `node scripts/check-lua.js` checks the Lua parses.
 4. Copy `addon/HotsBBRotation` into both WoW installs.
+5. To publish for WowUp: raise `VERSION` in `build.js`, rebuild, then `node scripts/rotation/release.js`
+   (`--dry-run` first to check). It releases to https://github.com/fluered/hotsbb-rotation, which WowUp
+   installs from (Get Addons > Install from URL).
 
 `Core.lua` is close to Lua's limit of 200 top-level locals: put new state in the `HBR` table.
 
