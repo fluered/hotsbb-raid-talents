@@ -229,3 +229,22 @@ if SLAYER then
   assert(got:match('^storm_bolt, '),'Storm Bolt while Bladestorm spins, then what follows the spin: got '..got); n=n+1
   known[ID.storm_bolt]=nil; reload()
 end
+
+-- Sweeping Strikes is not saved: passed over twice (two quick presses after it came up), it is
+-- still the pick on two targets. (The Coiled Altar, 2026-12-29: it went to the small icon for 25s.)
+do
+  reload(); units=2; melee={nameplate1=true}; local enemiesWas = HotsBBRotationDB.enemies; HotsBBRotationDB.enemies = 2
+  for k in pairs(down) do down[k]=nil end; for k in pairs(glow) do glow[k]=nil end
+  for _, t in ipairs({'avatar','colossus_smash','bladestorm','ravager','champions_spear','demolish'}) do down[ID[t]]=true end
+  I.OnPlayerCast(ID.rend); now=now+1.2
+  local first = I.TokenFor((I.Evaluate(true)))
+  assert(first == 'sweeping_strikes', 'two targets, Sweeping Strikes ready: it is the pick, got ' .. tostring(first))
+  -- As in the game: the icon is on screen, has shown it for a moment, and two other presses follow.
+  local function onScreen() HotsBBRotationIcon.shown=true; I.Refresh(); now=now+0.6; I.Refresh() end
+  onScreen(); I.OnPlayerCast(ID.overpower); now=now+0.6
+  onScreen(); I.OnPlayerCast(ID.cleave); now=now+0.6
+  local after = I.TokenFor((I.Evaluate(true)))
+  assert(after == 'sweeping_strikes' and not I.State().saved.sweeping_strikes, 'passed over twice, Sweeping Strikes is still asked for, got ' .. tostring(after))
+  n = n + 1; print('    ok: Sweeping Strikes is not saved away on two targets')
+  units=1; melee={}; HotsBBRotationDB.enemies = enemiesWas; reload()
+end

@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-28 #48",
+  build: "2026-12-29 #49",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -133,7 +133,10 @@ const SPEC = {
   forecast: true,
   forecastHasted: ['cleave', 'mortal_strike', 'overpower'], // cooldowns that haste shortens
   forecastOnly: { bladestorm: ['storm_bolt'] }, // all that can be pressed while it spins
-  holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear', 'sweeping_strikes'],
+  // Not Sweeping Strikes: a 30s cleave that belongs up whenever two or more are in reach. It was
+  // saveable, and two quick presses past it (The Coiled Altar, 2026-12-29) parked it for 25s on two
+  // bosses.
+  holdable: ['avatar', 'colossus_smash', 'bladestorm', 'ravager', 'champions_spear'],
   // Bladestorm (Ravager, Demolish) belongs inside Colossus Smash: while that is saved they wait too.
   // On one or two targets only, as in the sim: on three or more it uses them whenever ready.
   savedWithMax: 2,
