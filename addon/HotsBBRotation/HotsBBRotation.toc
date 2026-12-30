@@ -2,7 +2,7 @@
 ## Title: HotsBB Rotation
 ## Notes: Next-cast icon for Arms Warrior, Augmentation Evoker, Beast Mastery Hunter, Fury Warrior, Havoc Demon Hunter, Protection Warrior, Subtlety Rogue, Survival Hunter, Windwalker Monk. Follows SimulationCraft's priority list where the game lets addons see enough, and Blizzard's Assisted Combat suggestion where it does not. /hbr
 ## Author: HotsBB
-## Version: 0.2.0
+## Version: 0.2.1
 ## IconTexture: Interface\Icons\Ability_Hunter_BeastCall
 ## SavedVariables: HotsBBRotationDB
 ## X-Website: https://hotsbbtalents.io
