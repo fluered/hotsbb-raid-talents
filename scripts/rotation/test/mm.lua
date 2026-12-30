@@ -94,3 +94,15 @@ do
   UnitCastingDuration=nil
   print('    ok: the swipe lasts the whole cast')
 end
+
+-- Screen marks (Lock and Load's, 194594): the game hides every mark with an unnamed "off" and
+-- draws again at once the ones still up. One drawn again is listed once; one not drawn again is gone.
+do
+  local function marks() return why():match('marks around my character right now: ([^\n]*)') end
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',194594,450926,3,1)
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE'); EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',194594,450926,3,1)
+  assert(marks()=='Spell194594 at 3','drawn again after a hide: listed once, got '..tostring(marks()))
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE'); now=now+0.2
+  assert(marks()=='none','hidden and not drawn again: gone, got '..tostring(marks()))
+  print('    ok: screen marks follow the game hiding and redrawing them')
+end

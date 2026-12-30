@@ -16,12 +16,7 @@ const SUITES = [
   { spec: 'arms', file: 'arms.lua', variants: ['colossus', 'slayer'] },
   { spec: 'prot', file: 'prot.lua', variants: ['colossus', 'thane'] },
   { spec: 'fury', file: 'fury.lua', variants: ['slayer', 'thane'] },
-  { spec: 'havoc', file: 'havoc.lua', variants: ['felscarred', 'aldrachi'] },
-  { spec: 'havoc', file: 'havoc-opener.lua', variants: ['x'] },
   { spec: 'sv', file: 'sv.lua', variants: ['packleader', 'sentinel'] },
-  { spec: 'sub', file: 'sub.lua', variants: ['deathstalker', 'trickster'] },
-  { spec: 'ww', file: 'ww.lua', variants: ['shadopan', 'conduit'] },
-  { spec: 'aug', file: 'aug.lua', variants: ['chronowarden', 'scalecommander'] },
   { spec: 'mm', file: 'mm.lua', variants: ['darkranger', 'sentinel'] },
 ];
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');

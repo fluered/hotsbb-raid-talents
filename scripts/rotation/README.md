@@ -1,7 +1,7 @@
 # HotsBB Rotation: one addon for every spec
 
-Beast Mastery and Survival Hunter, Arms, Fury and Protection Warrior, Havoc Demon Hunter, Subtlety Rogue,
-Windwalker Monk, Augmentation Evoker and Marksmanship Hunter are one addon, `addon/HotsBBRotation`: the shared code once and a
+Beast Mastery, Survival and Marksmanship Hunter and Arms, Fury and Protection Warrior are one addon,
+`addon/HotsBBRotation`: the shared code once and a
 `Rules-<spec>.lua` per spec. The spec being played picks its rules in the game, and changing spec switches
 them. Its files are **built**; do not edit them there. (Until 2026-12-28 each spec was its own addon.)
 
@@ -12,12 +12,13 @@ them. Its files are **built**; do not edit them there. (Until 2026-12-28 each sp
 | `lib/compile.js` | Turns a SimulationCraft priority list into `Rules-<spec>.lua`. |
 | `*.simc` | The priority lists as last fetched. |
 | `test/`, `test.js` | Tests that run the addons outside the game against a stand-in for the WoW client. |
+| `paused/` | Specs taken out of the released addon (Havoc, Augmentation, Windwalker, Subtlety), kept for later; see its README. |
 | `notes/` | What each spec's addon README said before they became one addon (status, what was tried in game). |
 
 What only some specs need is switched on from the spec file, not copied: `pet` (count the
 enemies around the pet instead of around me) and `atNextPress` (a buff judged by what is left
 when the next press lands) are Beast Mastery's. `casts` (a spell being cast counts as pressed; the icon shows what follows it) is
-Augmentation's and Marksmanship's; lines marked `use_while_casting` in a list are read first
+Marksmanship's; lines marked `use_while_casting` in a list are read first
 during a cast, against the cast still going.
 
 ## Changing something
