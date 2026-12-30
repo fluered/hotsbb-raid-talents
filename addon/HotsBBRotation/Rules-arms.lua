@@ -4,7 +4,7 @@
 HotsBBRotationRules = HotsBBRotationRules or {}
 HotsBBRotationRules[71] = {
     label = "Arms Warrior",
-    meta = { short = "Arms Warrior", build = "2026-12-29 #49", slash = "/hba",
+    meta = { short = "Arms Warrior", build = "2026-12-30 #50", slash = "/hba",
       powerType = 1, power = "rage", Power = "Rage",
       rangeName = "Mortal Strike", rangeExtra = { 7384, 163201 }, rangeExtraNames = "Overpower, Execute",
       overrideExample = "Slam into Heroic Strike" },
@@ -56,7 +56,7 @@ HotsBBRotationRules[71] = {
         gain = { { cast = "mortal_strike", min = 1, max = 2, talent = 429634 }, { cast = "cleave", min = 0, max = 1, talent = 429634 } },
         spend = { { cast = "demolish", n = 99 } } },
       collateral_damage = { max = 3, duration = 12,
-        gain = { { cast = "cleave", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 3 }, { cast = "mortal_strike", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes" }, { cast = "execute", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes" }, { cast = "overpower", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes" }, { cast = "heroic_strike", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes" }, { cast = "slam", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes" } },
+        gain = { { cast = "cleave", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2 }, { cast = "mortal_strike", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2, pressOnly = true }, { cast = "execute", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2, pressOnly = true }, { cast = "overpower", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2, pressOnly = true }, { cast = "heroic_strike", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2, pressOnly = true }, { cast = "slam", min = 1, max = 1, talent = 334779, whileBuff = "sweeping_strikes", minEnemies = 2, pressOnly = true } },
         spend = { { cast = "cleave", n = 99 } } },
       executioners_precision = { max = 2, duration = 30,
         gain = { { cast = "execute", min = 1, max = 1, talent = 386634 } },

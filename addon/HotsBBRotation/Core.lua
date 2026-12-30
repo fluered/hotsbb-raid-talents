@@ -597,7 +597,7 @@ local unknownCasts = {} -- my recent casts that matched no rotation spell, for /
 
 -- What a cast of `token` does to the stacks counted in rules.counters.
 local autoCasts = 0 -- casts the game made for me this session (rules.autoCast), for /hbr why
-local function UpdateCounters(token, now)
+local function UpdateCounters(token, now, auto)
   for name, counter in pairs(rules.counters or {}) do
     local s = counters[name] or { lo = 0, hi = 0 }
     counters[name] = s
@@ -610,7 +610,9 @@ local function UpdateCounters(token, now)
     for _, gain in ipairs(counter.gain) do
       -- A gain can depend on a buff of mine being up (Sweeping Strikes) and on how many
       -- enemies are in reach.
-      if gain.cast == token and (not gain.talent or HasTalent(gain.talent))
+      -- A cast the game made for me can be left out (Bladestorm's Mortal Strikes add no
+      -- Collateral Damage).
+      if gain.cast == token and not (auto and gain.pressOnly) and (not gain.talent or HasTalent(gain.talent))
         and (not gain.whileBuff or BuffTimerUp(gain.whileBuff, now))
         and (not gain.minEnemies or (EnemyCountNow and EnemyCountNow() or 1) >= gain.minEnemies) then
         s.lo, s.hi = math.min(counter.max, s.lo + gain.min), math.min(counter.max, s.hi + gain.max)
@@ -656,7 +658,7 @@ local function OnPlayerCast(spellID)
   local auto = rules.autoCast and rules.autoCast[token]
   local trigger = auto and lastCast[auto.after]
   if trigger and now - trigger < auto.seconds * (auto.hasted and (gcdLength or gcdMax) / 1.5 or 1) + 0.3 then
-    if not auto.free then UpdateCounters(token, now) end
+    if not auto.free then UpdateCounters(token, now, true) end
     autoCasts = autoCasts + 1
     return
   end

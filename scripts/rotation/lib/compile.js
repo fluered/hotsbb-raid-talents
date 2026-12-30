@@ -308,7 +308,7 @@ function emit(spec, lists, hash) {
   out.push('    counters = {');
   for (const [k, c] of Object.entries(spec.counters)) {
     out.push(`      ${luaKey(k)} = { max = ${c.max}, duration = ${c.duration},`);
-    out.push(`        gain = { ${c.gain.map(g => `{ cast = ${luaStr(g.cast)}, min = ${g.min}, max = ${g.max}${g.talent ? `, talent = ${g.talent}` : ''}${g.whileBuff ? `, whileBuff = ${luaStr(g.whileBuff)}` : ''}${g.minEnemies ? `, minEnemies = ${g.minEnemies}` : ''} }`).join(', ')} },`);
+    out.push(`        gain = { ${c.gain.map(g => `{ cast = ${luaStr(g.cast)}, min = ${g.min}, max = ${g.max}${g.talent ? `, talent = ${g.talent}` : ''}${g.whileBuff ? `, whileBuff = ${luaStr(g.whileBuff)}` : ''}${g.minEnemies ? `, minEnemies = ${g.minEnemies}` : ''}${g.pressOnly ? ', pressOnly = true' : ''} }`).join(', ')} },`);
     out.push(`        spend = { ${c.spend.map(g => `{ cast = ${luaStr(g.cast)}, n = ${g.n} }`).join(', ')} } },`);
   }
   out.push('    },');

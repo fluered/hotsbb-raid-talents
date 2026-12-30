@@ -104,14 +104,21 @@ if SLAYER then -- hidden procs answered from my own presses
   I.OnPlayerCast(ID.mortal_strike); now=now+1.2
   assert(cd():find("0 to 0",1,true),"no Sweeping Strikes, no stack: "..cd())
   I.OnPlayerCast(ID.sweeping_strikes); now=now+1.2; I.OnPlayerCast(ID.cleave); now=now+1.2
-  assert(cd():find("1 to 1",1,true),"Cleave on 3+ keeps one: "..cd())
+  assert(cd():find("1 to 1",1,true),"Cleave with Sweeping Strikes gets one back: "..cd())
   I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.OnPlayerCast(ID.overpower); now=now+1.2
   assert(cd():find("3 to 3",1,true),"two strikes later it is three: "..cd())
   down[ID.sweeping_strikes]=true; down[ID.avatar]=true; down[ID.colossus_smash]=true; down[ID.bladestorm]=true
   expect("cleave","sim","Collateral Damage at three by my count: Cleave")
   assert(why():find("chosen  cleave,if=buff.collateral_damage.stack=3",1,true),"by the Collateral Damage line: "..tostring(why():match("chosen[^\n]*")))
-  units=2; melee={nameplate1=true}; I.OnPlayerCast(ID.cleave); now=now+1.2
-  assert(cd():find("0 to 0",1,true),"Cleave on two keeps none: "..cd())
+  units=2; melee={nameplate1=true,nameplate2=true}; I.OnPlayerCast(ID.cleave); now=now+1.2
+  assert(cd():find("1 to 1",1,true),"Cleave on two gets one back too: "..cd())
+  units=1; melee={}; I.OnPlayerCast(ID.mortal_strike); now=now+1.2; I.OnPlayerCast(ID.overpower); now=now+1.2
+  assert(cd():find("1 to 1",1,true),"Sweeping Strikes up but nothing beside the target: no stacks: "..cd())
+  units=2; melee={nameplate1=true,nameplate2=true}; I.OnPlayerCast(ID.mortal_strike); now=now+1.2
+  assert(cd():find("2 to 2",1,true),"a second enemy in reach: the strike adds one: "..cd())
+  -- Bladestorm's own Mortal Strikes (Unhinged) add none
+  I.OnPlayerCast(ID.bladestorm); now=now+1; I.OnPlayerCast(ID.mortal_strike); now=now+1.2
+  assert(cd():find("2 to 2",1,true),"Bladestorm's Mortal Strike adds none: "..cd())
   now=now+20; I.OnPlayerCast(ID.cleave); now=now+1.2; I.OnPlayerCast(ID.slam); now=now+13
   assert(cd():find("0 to 0",1,true),"stacks run out after 12s: "..cd())
   -- Sudden Death: one stack, or two once it has been lit for 6s

@@ -11,7 +11,7 @@ const ADDON = {
   slash: "hba",
   label: "Arms Warrior",
   short: "Arms Warrior",
-  build: "2026-12-29 #49",
+  build: "2026-12-30 #50",
   icon: "Interface\\Icons\\Ability_Warrior_SavageBlow",
   power: {
     name: "rage",
@@ -97,14 +97,17 @@ const SPEC = {
       ],
       spend: [{ cast: 'demolish', n: 99 }],
     },
-    // Collateral Damage: with Sweeping Strikes up each single-target strike adds a stack and
-    // Cleave spends them, keeping one when it hits three or more. Counted this way it matched
-    // the combat log at 95% of presses on 3+ targets and 89% on two.
+    // Collateral Damage: a strike adds a stack only when Sweeping Strikes carries it to a second
+    // target, so with Sweeping Strikes up on a lone target nothing is gained. Cleave spends them
+    // all, then gets one back from its own Sweeping Strikes hit. A 2026-12-29 Ruby Life Pools +16
+    // log: counting only at 2+ enemies by the addon's own count matched the real buff at 80% of
+    // presses (95% within one); counting at any count matched 67%. Bladestorm's own Mortal
+    // Strikes (Unhinged) added none in 189 casts, so only presses count.
     collateral_damage: {
       max: 3, duration: 12,
       gain: [
-        { cast: 'cleave', min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes', minEnemies: 3 },
-        ...['mortal_strike', 'execute', 'overpower', 'heroic_strike', 'slam'].map(cast => ({ cast, min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes' })),
+        { cast: 'cleave', min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes', minEnemies: 2 },
+        ...['mortal_strike', 'execute', 'overpower', 'heroic_strike', 'slam'].map(cast => ({ cast, min: 1, max: 1, talent: 334779, whileBuff: 'sweeping_strikes', minEnemies: 2, pressOnly: true })),
       ],
       spend: [{ cast: 'cleave', n: 99 }],
     },
