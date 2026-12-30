@@ -1120,7 +1120,13 @@ local glowSeen = {}      -- [spellID] = true while a glow-show event stands for 
 -- sides are lit may say how many stacks a proc has, so they are noted for /hbr why and the
 -- fight recording until that is known.
 local overlaySeen = false -- any mark event at all this session
-local overlayNow = {}    -- [spellID or "?"] = { where = { "LEFT", ... }, at = time }
+local overlayNow = {}    -- [spellID or "?"] = { where = { "LEFT", ... }, at = time, gone = time }
+-- An "off" with no spell is the game hiding every mark; the ones still up are drawn again at
+-- once (seen with Fire's Heating Up and Pyroclasm, and how Blizzard's own overlay code reads
+-- it). A mark not drawn again within a moment is gone.
+HBR.MarkLit = function(o)
+  return o ~= nil and (not o.gone or GetTime() - o.gone < 0.1)
+end
 local overlayLog = {}    -- newest first
 local function ShowText(v) local ok, t = pcall(tostring, v) return ok and t or "?" end
 local function OverlayEvent(shown, ...)
@@ -1132,10 +1138,17 @@ local function OverlayEvent(shown, ...)
   local text = ("%s %s (%s)"):format(shown and "on" or "off", id and (SpellName(id) or id) or "?", table.concat(parts, ", "))
   overlaySeen = true
   if shown then
-    overlayNow[key] = overlayNow[key] or { where = {} }
-    table.insert(overlayNow[key].where, parts[3] or "?")
-    overlayNow[key].at = GetTime()
-  else overlayNow[key] = nil end -- an "off" with no name is for some other mark: a named one gets its own "off"
+    local o = overlayNow[key]
+    if not o or o.gone then o = { where = {} } overlayNow[key] = o end
+    table.insert(o.where, parts[3] or "?")
+    o.at = GetTime()
+  elseif id then
+    overlayNow[key] = nil
+  else
+    for k, o in pairs(overlayNow) do
+      if o.gone and GetTime() - o.gone >= 0.1 then overlayNow[k] = nil else o.gone = o.gone or GetTime() end
+    end
+  end
   -- The game sends "off" in bursts with nothing attached: one line for a burst, and the "on"
   -- events are never pushed out by them.
   local last = overlayLog[1]
@@ -1217,7 +1230,7 @@ local function GlowStacks(name)
   -- marks that are lit are the stacks. Only believed while the button glows too.
   if glow and glow.marks and overlaySeen and lo > 0 then
     local n = 0
-    for _, id in ipairs(glow.marks) do if overlayNow[id] then n = n + 1 end end
+    for _, id in ipairs(glow.marks) do if HBR.MarkLit(overlayNow[id]) then n = n + 1 end end
     if n > 0 then return n, n end
   end
   if not glow or not glow.second then return lo, hi end
@@ -1365,7 +1378,7 @@ local function ProbeReport()
   end
   out[#out + 1] = "  glow events seen this session: " .. glowEvents
   local marks = {}
-  for key, o in pairs(overlayNow) do marks[#marks + 1] = ("%s at %s"):format(type(key) == "number" and (SpellName(key) or key) or "?", table.concat(o.where, "+")) end
+  for key, o in pairs(overlayNow) do if HBR.MarkLit(o) then marks[#marks + 1] = ("%s at %s"):format(type(key) == "number" and (SpellName(key) or key) or "?", table.concat(o.where, "+")) end end
   table.sort(marks)
   out[#out + 1] = "  marks around my character right now: " .. (#marks > 0 and table.concat(marks, "; ") or "none")
   for i = 1, math.min(#overlayLog, 30) do
@@ -1523,12 +1536,12 @@ local function BuildEnv(blizzardToken, ending)
     if type(m) == "number" and m > 0 then return m, m end
     return 5, 7
   end
-  -- A buff the game draws marks around the character for (Ancient Arts): up while the mark
-  -- is. The "off" events come with no name, so the mark is also dropped after its length.
+  -- A buff the game draws marks around the character for (Ancient Arts, Heating Up): up while
+  -- the mark is, and never longer than the buff lasts.
   function env.overlay(spellID, longest)
     if not overlaySeen then return nil end -- no mark event yet this session: cannot tell
     local o = overlayNow[spellID]
-    if o and o.at and GetTime() - o.at < (longest or 30) then return true end
+    if HBR.MarkLit(o) and o.at and GetTime() - o.at < (longest or 30) then return true end
     return false
   end
   function env.stealthed()
@@ -1552,6 +1565,10 @@ local function BuildEnv(blizzardToken, ending)
     local id = token and rules.spells[token] and rules.spells[token][1]
     local info = id and C_Spell.GetSpellInfo(id)
     local ms = info and plain(info.castTime)
+    -- A channel reports no cast time: its length is the spec's (Rapid Fire, Boomstick), and
+    -- haste can shorten it.
+    local channel = rules.channels and rules.channels[token]
+    if channel and (not ms or ms == 0) then return channel * 0.7, channel end
     if ms then return ms / 1000 * 0.7, ms / 1000 end
     return 0, 3
   end
@@ -1695,8 +1712,21 @@ end
 -- A spell with a cast time is as good as pressed while it is being cast: the icon shows
 -- what follows it, read as of the end of the cast (see WrapForCast, after ForecastEnv).
 local WrapForCast, CastingNow, AfterEmpower, AfterLock
+-- The spell being cast right now and the seconds until it lands (Fire Mage's list presses
+-- Fire Blast and Combustion during a cast). Not for a held empowered spell.
+HBR.AddCasting = function(env)
+  function env.executing(token)
+    local t, _, held = CastingNow()
+    return t == token and not held
+  end
+  function env.executeRemains(token)
+    local t, left, held = CastingNow()
+    return t == token and not held and left or 0
+  end
+  return env
+end
 local function Env(blizzardToken, ending)
-  local env = BuildEnv(blizzardToken, ending)
+  local env = HBR.AddCasting(BuildEnv(blizzardToken, ending))
   return WrapForCast and WrapForCast(env) or env
 end
 
@@ -1726,6 +1756,21 @@ local function EvaluateOnce(wantTrace)
   -- Blizzard asking for the cooldown I am saving says nothing about what to press meanwhile.
   if savedSkip and blizzardToken and SavedNow(blizzardToken) then blizzardToken = nil end
   local result, trace
+  -- During a cast, the lines meant for pressing mid-cast come first, read against the cast
+  -- still going (Fire Blast to turn Heating Up into Hot Streak before the cast lands,
+  -- Combustion as it lands). Only a line that certainly applies, or that Blizzard agrees
+  -- with, takes the icon; otherwise it shows what follows the cast, as for any cast.
+  if rules.whileCasting then
+    local casting, _, holding = CastingNow()
+    if casting and not holding then
+      local r, tr = Engine.Recommend(rules, HBR.AddCasting(BuildEnv(blizzardToken)), { trace = wantTrace, whileCasting = true })
+      if r and (r.source == "sim" or r.source == "agree") and rules.spells[r.spell] and not r.short then
+        local id = rules.spells[r.spell][1]
+        if r.spell == blizzardToken then id = blizzardID end
+        return id, r.source, r.line, blizzardID, tr
+      end
+    end
+  end
   -- Between targets Blizzard falls back to a filler too, which says nothing about the next mob.
   local noTarget = plain(UnitExists("target")) == false or plain(UnitIsDead("target")) == true
   if blizzardToken and (noTarget or SomethingComingBack()) then
@@ -1842,7 +1887,9 @@ end
 -- ago[i]: how long before that moment press i was made.
 -- wait: what is left of the GCD running now. The cooldown readings are already as of the
 -- next press; buffs and my own cast times are as of now.
-local function ForecastEnv(base, presses, ago, wait)
+-- counted: the presses' effect on stack counts is already in the live counts (Forecast
+-- runs UpdateCounters for each press ahead); otherwise this view applies it itself.
+local function ForecastEnv(base, presses, ago, wait, counted)
   local n, ahead = #presses, ago[1]
   wait = wait or 0
   local env = setmetatable({}, { __index = base })
@@ -1909,6 +1956,27 @@ local function ForecastEnv(base, presses, ago, wait)
     return lo, hi, used
   end
   function env.glow(name) local lo, hi = glowAfter(name); return lo, hi end
+
+  -- A stack count kept from my casts (Precise Shots, Executioner's Precision): the presses
+  -- ahead spend and build it as a real press would.
+  if not counted then function env.counter(name)
+    local lo, hi = base.counter(name)
+    local counter = rules.counters and rules.counters[name]
+    if not counter then return lo, hi end
+    for _, t in ipairs(presses) do
+      for _, spend in ipairs(counter.spend) do
+        if spend.cast == t then lo, hi = math.max(0, lo - spend.n), math.max(0, hi - spend.n) end
+      end
+      for _, gain in ipairs(counter.gain) do
+        if gain.cast == t and (not gain.talent or HasTalent(gain.talent))
+          and (not gain.whileBuff or select(2, env.buffRemains(gain.whileBuff)) > 0)
+          and (not gain.minEnemies or (EnemyCountNow and EnemyCountNow() or 1) >= gain.minEnemies) then
+          lo, hi = math.min(counter.max, lo + gain.min), math.min(counter.max, hi + gain.max)
+        end
+      end
+    end
+    return lo, hi
+  end end
 
   -- What the presses so far have spent of the spec's power.
   local function Spent()
@@ -2141,6 +2209,9 @@ WrapForCast = function(env)
   -- Blizzard's suggestion is for the moment before this cast lands.
   rawset(out, "blizzard", false)
   rawset(out, "casting", token)
+  -- Read as of the end of the cast: it has landed.
+  rawset(out, "executing", function() return false end)
+  rawset(out, "executeRemains", function() return 0 end)
   return out
 end
 
@@ -2173,12 +2244,12 @@ local function Forecast(firstID)
         total = total + math.max(gcd, rules.channels and rules.channels[presses[i]] or 0)
         ago[i] = total
       end
-      local fenv = ForecastEnv(base, presses, ago, wait)
+      local fenv = ForecastEnv(base, presses, ago, wait, true)
       local result = Engine.Recommend(rules, fenv, {})
       if not (result and rules.spells[result.spell]) and fenv.locked then
         -- Nothing to press until the spin ends: look at the moment it does.
         for i = 1, #ago do ago[i] = ago[i] + fenv.locked end
-        result = Engine.Recommend(rules, ForecastEnv(base, presses, ago, wait), {})
+        result = Engine.Recommend(rules, ForecastEnv(base, presses, ago, wait, true), {})
       end
       if not result or not rules.spells[result.spell] then break end
       out[step] = rules.spells[result.spell][1]
@@ -2327,6 +2398,9 @@ local function UpdateSwipe()
     -- short: sweep until the channel is over.
     local channel = UnitChannelDuration and UnitChannelDuration("player")
     if channel then return channel end
+    -- So does a cast (Aimed Shot's 2.5 seconds against a GCD of about 1.3): sweep until it lands.
+    local cast = UnitCastingDuration and UnitCastingDuration("player")
+    if cast then return cast end
     return GCDRunning() ~= false and C_Spell.GetSpellCooldownDuration(GCD_SPELL) or nil
   end)
   if ok and duration then
@@ -3133,6 +3207,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
         if type(e) == "number" then c.ends = e / 1000 end
       end)
     end
+    UpdateSwipe()
     if rules and rules.casts then Refresh() end
   elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED"
     or event == "UNIT_SPELLCAST_EMPOWER_STOP" then
@@ -3146,6 +3221,7 @@ events:SetScript("OnEvent", function(_, event, arg1, arg2, arg3, ...)
     elseif not c.empower then
       c.open = false
     end
+    UpdateSwipe()
     if rules and rules.casts then Refresh() end
   elseif event == "SPELL_UPDATE_COOLDOWN" then
     RecordGCDFlags()

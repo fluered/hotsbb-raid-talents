@@ -225,6 +225,8 @@ function compileSpec(spec, aplText) {
       if (isCall) entry.call = line.options.name; else entry.spell = line.action;
       if (isCall && line.action === 'run_action_list') entry.run = true;
       if (line.options.empower_to) entry.empower = Number(line.options.empower_to);
+      // Pressed while another spell is being cast (Fire Blast, Combustion).
+      if (line.options.use_while_casting === '1') entry.whileCasting = true;
       if (line.options.if) entry.cond = compiler.compileText(line.options.if, isCall ? null : line.action, unknown);
       out.push(entry);
       report.push({ list: name, raw: line.raw, unknown: [...new Set(unknown)] });
@@ -299,6 +301,7 @@ function emit(spec, lists, hash) {
   out.push(`    usableDuring = { ${Object.entries(spec.usableDuring || {}).map(([k, v]) => `${luaKey(k)} = ${luaStr(v)}`).join(', ')} },`);
   if (spec.forecast) out.push('    forecast = true,');
   if (spec.casts) out.push('    casts = true,');
+  if (Object.values(lists).some(ls => ls.some(l => l.whileCasting))) out.push('    whileCasting = true,');
   if (spec.forecastHasted) out.push(`    forecastHasted = { ${spec.forecastHasted.map((k) => `${luaKey(k)} = true`).join(', ')} },`);
   if (spec.forecastOnly) out.push(`    forecastOnly = { ${Object.entries(spec.forecastOnly).map(([k, v]) => `${luaKey(k)} = { ${v.map((t) => JSON.stringify(t)).join(', ')} }`).join(', ')} },`);
   if (spec.channels) out.push(`    channels = { ${Object.entries(spec.channels).map(([k, v]) => `${luaKey(k)} = ${v}`).join(', ')} },`);
@@ -349,6 +352,7 @@ function emit(spec, lists, hash) {
       if (l.call) f.push(`call = ${luaStr(l.call)}`);
       if (l.run) f.push('run = true');
       if (l.empower) f.push(`empower = ${l.empower}`);
+      if (l.whileCasting) f.push('whileCasting = true');
       if (l.cond) f.push(`cond = ${luaNode(l.cond)}`);
       f.push(`raw = ${luaStr(l.raw)}`);
       out.push(`        { ${f.join(', ')} },`);

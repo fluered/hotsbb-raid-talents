@@ -168,6 +168,9 @@ eval = function(node, env, token)
   elseif kind == "stealth" then return fromTruth(env.stealthed())
   elseif kind == "overlay" then return fromTruth(env.overlay(node[2], node[3]))
   elseif kind == "power" then return env.power()
+  -- The spell being cast right now (not yet landed), and the seconds left on its cast.
+  elseif kind == "executing" then return fromTruth(env.executing and env.executing(node[2]) or false)
+  elseif kind == "exec_remains" then local r = env.executeRemains and env.executeRemains(node[2]) or 0; return r, r
   elseif kind == "deficit" then
     local lo, hi = env.power()
     local max = env.powerMax()
@@ -232,6 +235,8 @@ local function walk(rules, listName, env, state, certain, depth)
         -- run_action_list never returns to the calling list.
         if line.run and t == true then return STOP end
       end
+    elseif state.whileCasting and not line.whileCasting then
+      -- Only what can be pressed during a cast is asked about while one is going.
     elseif t ~= false and env.castable(line.spell) then
       local sure = certain and t == true
       if state.trace then
@@ -268,7 +273,7 @@ end
 -- Returns { spell = token, source = "sim" | "agree" | "blizzard" | "maybe", line = rule }
 -- or nil when there is nothing to recommend.
 function Engine.Recommend(rules, env, opts)
-  local state = { blizzard = env.blizzard, trace = opts and opts.trace and {} or nil }
+  local state = { blizzard = env.blizzard, trace = opts and opts.trace and {} or nil, whileCasting = opts and opts.whileCasting }
   local result = walk(rules, "default", env, state, true, 0)
   if result == STOP then result = nil end
   if not result then

@@ -32,8 +32,9 @@ if not DS then
   local id=I.Evaluate(true); assert(I.TokenFor(id)~='shadow_blades','no mark event yet: Shadow Blades not certain')
   EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',1269163,656728,'TOP',1)
   expect('shadow_blades','sim','Ancient Arts mark showing, dance ready, full combo points: Shadow Blades')
-  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE')
-  expect('shadow_blades','sim','an unnamed "off" is some other mark: Ancient Arts still showing')
+  -- The game hides every mark with an unnamed "off" and at once draws again the ones still up.
+  EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE'); EV(nil,'SPELL_ACTIVATION_OVERLAY_SHOW',1269163,656728,'TOP',1)
+  expect('shadow_blades','sim','every mark hidden and Ancient Arts drawn again: still showing')
   EV(nil,'SPELL_ACTIVATION_OVERLAY_HIDE',1269163)
   id=I.Evaluate(true); assert(I.TokenFor(id)~='shadow_blades','mark gone: no Shadow Blades')
   print('    ok: Shadow Blades follows the Ancient Arts mark')

@@ -22,6 +22,7 @@ const SUITES = [
   { spec: 'sub', file: 'sub.lua', variants: ['deathstalker', 'trickster'] },
   { spec: 'ww', file: 'ww.lua', variants: ['shadopan', 'conduit'] },
   { spec: 'aug', file: 'aug.lua', variants: ['chronowarden', 'scalecommander'] },
+  { spec: 'mm', file: 'mm.lua', variants: ['darkranger', 'sentinel'] },
 ];
 const read = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const DIR = 'HotsBBRotation';

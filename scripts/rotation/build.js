@@ -20,7 +20,7 @@ const readText = file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 // spec being played picks its rules in the game.
 const DIR = 'HotsBBRotation';
 const PREFIX = 'HotsBBRotation';
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 // The separate per-spec addons this one replaced. Their built folders are removed.
 const RETIRED = ['HotsBBRotationArmsWarrior', 'HotsBBRotationFuryWarrior', 'HotsBBRotationProtWarrior',
   'HotsBBRotationAugEvoker', 'HotsBBRotationHavocDH', 'HotsBBRotationSubRogue', 'HotsBBRotationSurvivalHunter',
